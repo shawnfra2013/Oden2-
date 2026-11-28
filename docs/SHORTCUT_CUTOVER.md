@@ -16,3 +16,13 @@ The supported architecture is described in [Odin runtime](ODIN_RUNTIME.md). **Th
 5. Record the approved origin privately, the exact deployed Git SHA, test timestamp, and pass/fail evidence in [issue #69](https://github.com/shawnfra2013/Oden2-/issues/69). Never put passwords, tokens, pairing codes, private IPs, or private conversation content in an issue.
 
 **Done means** the old shortcuts no longer open the obsolete destination and the new approved viewer passed the real cellular test. GitHub checks and local fixtures cannot establish this without the devices.
+
+For issue #76, an updated private mailbox worker accepts the parameter-free
+`viewer_route` action. Alternatively run `python scripts/odin_viewer_route.py`
+from the updated checkout in Termux. The probe checks the loopback capabilities
+endpoint on the configured viewer port (default 8780) and reads the local
+Tailscale Serve configuration if the CLI is accessible. Only private HTTPS
+root mappings to that loopback port appear in the result. An empty list or
+unavailable CLI leaves other hosting arrangements unverified. A configured
+origin still requires the iPhone cellular acceptance test. Keep the resulting
+hostname in the private mailbox or on the device.
