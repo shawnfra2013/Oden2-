@@ -40,7 +40,7 @@ ORIGINS = {
 }
 POLL_SECONDS = 60
 PRIVATE_ORIGIN = "git@github.com:shawnfra2013/Odin-private-bridge.git"
-PRIVATE_ACTIONS = frozenset({"ping", "stage5_health", "staging_probe", "inference_probe", "encrypted_chat", "install_offline_model", "stage5_note_check", "stage5_source_check", "stage5_coding_review", "practice_next", "practice_followup", "regression_details", "review_feedback", "mailbox_audit", "mailbox_migration_preview", "full_sweep"})
+PRIVATE_ACTIONS = frozenset({"tailscale_connect", "ping", "stage5_health", "staging_probe", "inference_probe", "encrypted_chat", "install_offline_model", "stage5_note_check", "stage5_source_check", "stage5_coding_review", "practice_next", "practice_followup", "regression_details", "review_feedback", "mailbox_audit", "mailbox_migration_preview", "full_sweep"})
 private_mailbox = False
 
 
@@ -345,6 +345,28 @@ def model_capacity():
 
 
 def status_action(action, request=None):
+    if action == "tailscale_connect":
+        if not private_mailbox or request is None:
+            raise ValueError("Private mailbox request required")
+        # Ask the installed Android app to wake and connect using its saved VPN consent.
+        # Dispatch alone cannot verify the tunnel from the iPhone.
+        result = run(["am", "start", "--user", str(os.getuid() // 100000),
+                      "-a", "com.tailscale.ipn.CONNECT_VPN",
+                      "-n", "com.tailscale.ipn/.AutomationActivity"],
+                     timeout=10, allow_failure=True)
+        output = (result.stdout + result.stderr).lower()
+        if "error type 3" in output or "does not exist" in output:
+            # Earlier Android clients expose the same connect intent as a receiver.
+            result = run(["am", "broadcast", "--user", str(os.getuid() // 100000),
+                          "-a", "com.tailscale.ipn.CONNECT_VPN",
+                          "-n", "com.tailscale.ipn/.IPNReceiver"],
+                         timeout=10, allow_failure=True)
+            output = (result.stdout + result.stderr).lower()
+        rejected = result.returncode != 0 or any(
+            marker in output for marker in ("error", "exception", "denied", "not allowed", "aborted")
+        )
+        return {"state": "android_rejected" if rejected else "connect_requested",
+                "connection_verified": False}
     if action == "full_sweep":
         if not private_mailbox or request is None:
             raise ValueError("Full sweep is private-only and requires a validated request")
@@ -976,6 +998,8 @@ def process_locked():
             if action == "worker_probe" and details is None:
                 continue
             status = "complete" if action not in {"inference_probe", "stage5_note_check", "stage5_source_check", "stage5_coding_review", "practice_next", "practice_followup"} or details["match"] else "unverified"
+            if action == "tailscale_connect":
+                status = "rejected_or_failed" if details["state"] == "android_rejected" else "unverified"
             if action == "install_offline_model" and details.get("state") != "ready":
                 status = "unverified"
         except ExpiredRequest:
