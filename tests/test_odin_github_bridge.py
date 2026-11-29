@@ -30,6 +30,30 @@ class BridgeRequestTests(unittest.TestCase):
         )
 
 
+    def test_tailscale_connect_is_private_and_accepts_no_arguments(self):
+        self.request["action"] = "tailscale_connect"
+        with self.assertRaises(ValueError):
+            self.decode()
+        with patch.object(bridge, "private_mailbox", True):
+            self.assertEqual(self.decode(), self.request)
+            self.request["command"] = "anything"
+            with self.assertRaises(ValueError):
+                self.decode()
+
+    def test_tailscale_connect_legacy_receiver_and_denial(self):
+        missing = SimpleNamespace(returncode=1, stdout="", stderr="Error type 3")
+        sent = SimpleNamespace(returncode=0, stdout="Broadcast completed", stderr="")
+        denied = SimpleNamespace(returncode=0, stdout="", stderr="Permission denied")
+        with patch.object(bridge, "private_mailbox", True), patch.object(
+            bridge, "run", side_effect=[missing, sent, denied]
+        ) as run:
+            result = bridge.status_action("tailscale_connect", self.request)
+            self.assertEqual(result, {"state": "connect_requested", "connection_verified": False})
+            self.assertIn("broadcast", run.call_args.args[0])
+            result = bridge.status_action("tailscale_connect", self.request)
+            self.assertEqual(result["state"], "android_rejected")
+            self.assertEqual(run.call_count, 3)
+
     def test_staging_probe_is_private_only(self):
         self.request["action"] = "staging_probe"
         with self.assertRaises(ValueError):
