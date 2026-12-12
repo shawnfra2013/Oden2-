@@ -174,6 +174,7 @@ async function refreshHealth(){
  clearTimeout(retry);
  try{
   const health=await getJSON("/api/health");
+  window.dispatchEvent(new CustomEvent("odin-readiness-feature",{detail:health.readiness_enabled===true}));
   el("health").textContent="Backend: "+health.status+
     " | "+(health.provider==="local"?"On-device model · zero OpenAI usage":health.provider)+" | AI: "+(health.ai_enabled?"enabled":"disabled");
   activeProvider=["local","groq","openai"].includes(health.provider)?health.provider:null;

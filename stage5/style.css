@@ -84,3 +84,10 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}
 .reply-status:empty,.dictation-status:empty{display:none}
 .dictation-status{margin:.35rem .15rem}
 .composer-mic{display:grid;place-items:center;flex:none;min-width:2.4rem;min-height:2.4rem;padding:.35rem}
+
+.readiness-card p{margin:.35rem 0;overflow-wrap:anywhere}
+.readiness-receipts{margin:.5rem 0;padding-inline-start:1.15rem;font-size:.79rem}
+.readiness-receipts:empty{display:none}
+.readiness-receipts li{margin:.28rem 0;overflow-wrap:anywhere}
+.readiness-actions{display:flex;flex-wrap:wrap;gap:.3rem;margin:.5rem 0}
+#readinessRefresh{font-size:.78rem}

@@ -143,7 +143,7 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/local-tools.js":
             self.send_body(200, (ROOT.parent / "mobile/local-tools.js").read_bytes(),
                            "text/javascript; charset=utf-8")
-        elif path in {"/app.js", "/device-controls.js", "/heart-voice.js"}:
+        elif path in {"/app.js", "/device-controls.js", "/heart-voice.js", "/readiness.js"}:
             self.send_body(
                 200, (ROOT / path[1:]).read_bytes(),
                 "text/javascript; charset=utf-8"
@@ -160,7 +160,8 @@ class Handler(BaseHTTPRequestHandler):
                 "provider": ai["provider"],
                 "ai_configured": ai["ready"],
                 "ai_reason": ai["reason"],
-                "worker_connected": False
+                "worker_connected": False,
+                "readiness_enabled": getattr(self.server, "readiness", None) is not None
             })
         elif path in {"/api/practice", "/api/practice-followup"}:
             from scripts.odin_practice import notebook
@@ -213,11 +214,11 @@ class Handler(BaseHTTPRequestHandler):
             if separator and name == "odin_session":
                 supplied = value
                 break
-        if not token or not hmac.compare_digest(supplied, token):
+        if not token or not supplied.isascii() or not hmac.compare_digest(supplied, token):
             self.json_body(403, {"error": "Session authentication required"})
             return
         path = urlsplit(self.path).path
-        if path not in {"/api/chat", "/api/ui-edits", "/api/chat-history", "/api/read-aloud"}:
+        if path not in {"/api/chat", "/api/ui-edits", "/api/chat-history", "/api/read-aloud", "/api/readiness"}:
             self.json_body(404, {"error": "Not found"})
             return
         if self.headers.get("Content-Type") != "application/json":
@@ -232,6 +233,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             data = json.loads(self.rfile.read(length))
+            if path == "/api/readiness":
+                self.send_readiness(data)
+                return
             if path == "/api/read-aloud":
                 from local_voice import VoiceUnavailable, synthesize, validate_text
                 text = validate_text(data)
@@ -354,6 +358,31 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             lock.release()
 
+    def send_readiness(self, data):
+        slot = getattr(self.server, "readiness", None)
+        if slot is None:
+            self.json_body(503, {"error": "Readiness is disabled", "state": "unavailable"})
+            return
+        from readiness_control import ReadinessConflict
+        action = data.get("action") if isinstance(data, dict) else None
+        valid = (
+            action == "status" and set(data) == {"action"}
+            or isinstance(action, str) and action in {"start", "pause", "resume"}
+            and set(data) == {"action", "job_id"}
+            and (valid_conversation_id(data["job_id"]) or (action == "start" and data["job_id"] is None))
+        )
+        if not valid:
+            self.json_body(400, {"error": "Invalid readiness request", "state": "unavailable"})
+            return
+        try:
+            result = slot.request(action, data.get("job_id"))
+        except ReadinessConflict as err:
+            self.json_body(409, {"error": str(err), "state": "unavailable"})
+        except (OSError, RuntimeError, KeyError, ValueError, TypeError, OverflowError, sqlite3.Error):
+            self.json_body(503, {"error": "Readiness journal unavailable", "state": "unavailable"})
+        else:
+            self.json_body(200, result)
+
     def send_history(self, data):
         if (not isinstance(data, dict) or set(data) - {"conversation_id"}
                 or ("conversation_id" in data and not valid_conversation_id(data["conversation_id"]))):
@@ -392,6 +421,9 @@ def main():
     server.daemon_threads = True
     server.chat_lock = threading.BoundedSemaphore(1)
     server.session_token = secrets.token_urlsafe(32)
+    if os.environ.get("ODIN_STAGE5_READINESS") == "1":
+        from readiness_control import ReadinessSlot
+        server.readiness = ReadinessSlot(Path.home() / ".odin-workstation-readiness")
     print(f"ODIN STAGE 5.5: http://{HOST}:{PORT}", flush=True)
     try:
         server.serve_forever()
