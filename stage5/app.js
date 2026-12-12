@@ -238,12 +238,33 @@ el("send").addEventListener("click",async()=>{
   syncComposer();
  }
 });
+const queueFields={
+ pending:"taskPending",running:"taskRunning",failed:"taskFailed",unverified:"taskUnverified",
+ proposal_ready:"taskProposalReady",other:"taskOther",complete:"taskComplete"
+};
+function renderTaskCounts(counts){
+ const valid=counts&&Object.keys(queueFields).every(key=>Number.isSafeInteger(counts[key])&&counts[key]>=0);
+ el("tasks").hidden=!valid;
+ el("tasksStatus").textContent=valid?"":"Task counts unavailable.";
+ if(!valid)return;
+ Object.entries(queueFields).forEach(([key,id])=>{el(id).textContent=String(counts[key]);});
+ el("taskFailedRow").hidden=counts.failed===0;
+ el("taskUnverifiedRow").hidden=counts.unverified===0;
+ el("taskOtherRow").hidden=counts.other===0;
+ const attention=counts.failed>0||counts.unverified>0||counts.other>0;
+ const proposals=counts.proposal_ready>0;
+ el("taskAttention").hidden=!attention;
+ el("taskProposal").hidden=!proposals;
+ el("taskSecondary").hidden=!attention&&!proposals;
+}
+let queueRefresh=0;
 async function refreshTasks(){
+ const refresh=++queueRefresh;
  try{
   const tasks=await getJSON("/api/tasks");
-  el("tasks").textContent=JSON.stringify(tasks.counts,null,2);
- }catch(e){
-  el("tasks").textContent="Task counts unavailable: "+e.message;
+  if(refresh===queueRefresh)renderTaskCounts(tasks.counts);
+ }catch{
+  if(refresh===queueRefresh)renderTaskCounts(null);
  }
 }
 el("reconnect").addEventListener("click",()=>{

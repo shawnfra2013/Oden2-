@@ -77,6 +77,28 @@
  <section class="card activity-status"><h2>Chat status</h2><p id="chatStatus" role="status">Checking AI availability...</p></section>
  <section class="card" id="tasks-panel">
 <h2>Task queue</h2>
+<p id="tasksStatus" class="muted task-status" role="status">Loading task counts…</p>
+<div id="tasks" class="task-queue" hidden>
+ <div class="task-active-grid">
+  <dl class="task-stat"><dt>Pending</dt><dd id="taskPending">0</dd></dl>
+  <dl class="task-stat"><dt>Running</dt><dd id="taskRunning">0</dd></dl>
+ </div>
+ <div class="task-secondary-grid" id="taskSecondary" hidden>
+  <section id="taskAttention" class="task-group task-attention" aria-labelledby="taskAttentionLabel" hidden>
+   <h3 id="taskAttentionLabel">Needs attention</h3>
+   <dl>
+    <div id="taskFailedRow" hidden><dt>Failed</dt><dd id="taskFailed">0</dd></div>
+    <div id="taskUnverifiedRow" hidden><dt>Unverified</dt><dd id="taskUnverified">0</dd></div>
+    <div id="taskOtherRow" hidden><dt>Other</dt><dd id="taskOther">0</dd></div>
+   </dl>
+  </section>
+  <section id="taskProposal" class="task-group" aria-labelledby="taskProposalLabel" hidden>
+   <h3 id="taskProposalLabel">Proposals</h3>
+   <dl><div><dt>Ready</dt><dd id="taskProposalReady">0</dd></div></dl>
+  </section>
+ </div>
+ <dl class="task-finished"><dt>Completed</dt><dd id="taskComplete">0</dd></dl>
+</div>
 <details id="uiEdits"><summary>Edit the web UI offline</summary>
 <label>Chat heading <input id="editHeading" maxlength="48"></label>
 <label>Accent <select id="editAccent"><option value="original">Original</option><option value="teal">Teal</option><option value="gold">Gold</option></select></label>
@@ -87,8 +109,6 @@
 <details id="practicePanel"><summary>Practice notebook</summary>
 <label>Exercises <select id="practiceSeries"><option value="baseline">Baseline</option><option value="followup">Targeted retests</option></select></label>
 <p id="practiceSummary" role="status"></p><ol id="practiceNotes"></ol></details>
-<pre id="tasks">Loading task counts...</pre>
-<p class="muted">Read-only historical and current queue counts.</p>
 </section>
  <section class="card" id="system">
 <h2>Connection</h2>

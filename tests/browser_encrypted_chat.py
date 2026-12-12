@@ -137,7 +137,39 @@ with sync_playwright() as w:
     proposal = check("1" * 32, coding=True, port=server.PORT)
     assert proposal["http_status"] == 200 and proposal["match"] and proposal["review"] == "pending"
     page.unroute("**/api/**")
+    task_fixture = {"pending": 3, "running": 1, "failed": 2, "unverified": 1,
+                    "proposal_ready": 4, "other": 0, "complete": 8}
+
+    def fixture_tasks(route):
+        if task_fixture is None:
+            route.fulfill(status=503, json={"error": "synthetic failure"})
+        else:
+            route.fulfill(json={"counts": task_fixture})
+
+    page.route("**/api/tasks", fixture_tasks)
     page.goto(f"http://127.0.0.1:{server.PORT}")
+    expect(page.locator("#taskPending")).to_have_text("3")
+    expect(page.locator("#taskRunning")).to_have_text("1")
+    expect(page.locator("#taskFailed")).to_have_text("2")
+    expect(page.locator("#taskUnverified")).to_have_text("1")
+    expect(page.locator("#taskProposalReady")).to_have_text("4")
+    expect(page.locator("#taskComplete")).to_have_text("8")
+    expect(page.locator("#taskOtherRow")).to_be_hidden()
+    assert page.locator("#tasks button").count() == 0
+    assert page.locator("#taskPending").bounding_box()["y"] < page.locator("#taskComplete").bounding_box()["y"]
+    assert page.locator("#taskAttention").bounding_box()["x"] < page.locator("#taskProposal").bounding_box()["x"]
+    for key in task_fixture:
+        task_fixture[key] = 0
+    page.locator("#reconnect").click()
+    expect(page.locator("#taskPending")).to_have_text("0")
+    expect(page.locator("#taskRunning")).to_have_text("0")
+    expect(page.locator("#taskSecondary")).to_be_hidden()
+    task_fixture = None
+    page.locator("#reconnect").click()
+    expect(page.locator("#tasksStatus")).to_have_text("Task counts unavailable.")
+    expect(page.locator("#tasks")).to_be_hidden()
+    page.unroute("**/api/tasks")
+    page.locator("#reconnect").click()
     page.locator("summary", has_text="Device buttons").click()
     page.select_option("#buttonAction", "editor")
     page.click("#buttonBind")
