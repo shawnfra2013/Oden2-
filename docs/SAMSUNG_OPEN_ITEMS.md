@@ -6,6 +6,8 @@
 
 Read this file at the start of a Windows/Samsung work session. Then check the current source revision, issue, and actual Samsung result before changing anything. This register complements the [task board](TASK_BOARD.md), [runtime guide](ODIN_RUNTIME.md), and [release gates](RELEASE_GATES.md); it does not replace them or grant action authority. GitHub holds reviewed source and sanitized summaries, not private conversations, account details, credentials, full device logs, process IDs, backups, or live state.
 
+The [Samsung Odin roadmap](SAMSUNG_ODIN_ROADMAP.md) tracks all 20 UI upgrades, the optional More tools link, and the separately gated model adapter.
+
 ## Verified Windows production behavior
 
 | Check | Dated evidence and limitations |
