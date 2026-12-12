@@ -39,6 +39,8 @@ The [Samsung Odin roadmap](SAMSUNG_ODIN_ROADMAP.md) tracks all 20 UI upgrades, t
 
 Current-user cleanup: Copilot's Store launcher only was removed; the desktop Word, Excel and PowerPoint executables remained. Odin stayed ready and local. Phone Link was retained; do not claim its background memory disappeared. A subsequent sample showed 4.16 GiB RAM available; no before/after savings are attributed to Copilot.
 
+| [Workstation self-report #214](https://github.com/shawnfra2013/Oden2-/pull/214) | **PASS, live Samsung.** The operator's exact capability question returned a deterministic Windows report, named installed source roles, and saved without inference. Windows isolation proved the fixed /inspect scope and unchanged original ordinary prompt. Exact source/browser/CodeQL checks passed. | Capability configuration is not a health claim. General file access, external accounts, GitHub, web and self-modification are not enabled by this change. |
+
 ## Change and recovery runbook
 
 1. **Preflight:** read the [working guide](WORK_WITH_ODIN.md) and [release gates](RELEASE_GATES.md). Confirm the task scope, exact reviewed SHA and current head CI, production entry point and bindings, plus an unchanged rollback path. Recheck live provider posture and supervisor state. A changed head invalidates an earlier green result. No scheduler, model, cloud, firewall, or user state changes are implied by a source patch.
