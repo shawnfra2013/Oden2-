@@ -98,6 +98,33 @@ class Stage55Tests(unittest.TestCase):
                 self.assertFalse(json.loads(content)["has_older"])
                 self.assertEqual(len(json.loads(content)["messages"]), 2)
 
+    def test_local_dictation_requires_auth_and_bounds_and_never_sends_chat(self):
+        headers = {"Origin": "http://127.0.0.1:8765", "Content-Type": "application/octet-stream",
+                   "X-Odin-Request": "chat"}
+        pcm = b"\x00\x01" * 1600
+        with patch("server.dictation_config", return_value=None):
+            self.assertEqual(json.loads(self.request("GET", "/api/dictation")[1]), {"ready": False})
+            self.assertEqual(self.request("POST", "/api/dictation", pcm, headers)[0], 503)
+        from local_dictation import DictationError
+        cfg = {"python_executable": Path("/synthetic-python"), "model_dir": Path("/synthetic-model"),
+               "tokens_sha256": "a" * 64}
+        with patch("server.dictation_config", return_value=cfg), patch(
+            "local_dictation.transcribe_pcm16", return_value="fixture"
+        ) as decode, patch("server.ask_ai", side_effect=AssertionError("dictation must not send chat")):
+            self.assertEqual(json.loads(self.request("GET", "/api/dictation")[1]), {"ready": True})
+            for override in ({"Cookie": ""}, {"Origin": "http://foreign.invalid"},
+                             {"Host": "foreign.invalid"}, {"X-Odin-Request": ""}):
+                self.assertEqual(self.request("POST", "/api/dictation", pcm, {**headers, **override})[0], 403)
+            self.assertEqual(self.request("POST", "/api/dictation", pcm, {**headers, "Content-Type": "audio/wav"})[0], 415)
+            self.assertEqual(self.request("POST", "/api/dictation", pcm + b"\x00", headers)[0], 413)
+            self.assertEqual(self.request("POST", "/api/dictation", b"", headers)[0], 413)
+            decode.assert_not_called()
+            status, body = self.request("POST", "/api/dictation", pcm, headers)
+            self.assertEqual((status, json.loads(body)), (200, {"transcript": "fixture"}))
+            decode.assert_called_once_with(pcm, **cfg)
+            decode.side_effect = DictationError("busy")
+            self.assertEqual(self.request("POST", "/api/dictation", pcm, headers)[0], 409)
+
     def test_interface_updated(self):
         html = (server.ROOT / "index.html").read_text()
         self.assertIn("<title>Odin AI Workstation</title>", html)

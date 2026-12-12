@@ -259,6 +259,42 @@ with sync_playwright() as w:
     expect(page.locator("#dictationStatus")).to_have_text("Added to draft. Review before sending.")
     expect(page.locator("#answer")).to_have_text("LINE ONE\nLINE TWO")
     page.locator("#message").fill("")
+    capture_sizes = []
+
+    def capture_endpoint(route):
+        if route.request.method == "GET":
+            route.fulfill(json={"ready": True})
+        else:
+            assert route.request.headers["content-type"] == "application/octet-stream"
+            pcm = route.request.post_data_buffer
+            assert 3200 <= len(pcm) <= 480000 and len(pcm) % 2 == 0 and any(pcm)
+            capture_sizes.append(len(pcm))
+            route.fulfill(json={"transcript": "local audio fixture"})
+
+    page.route("**/api/dictation", capture_endpoint)
+    page.evaluate("""() => {
+      Object.defineProperty(navigator.mediaDevices, "getUserMedia", {configurable:true,
+        value: async () => {
+          const ctx = new AudioContext({sampleRate:16000});
+          await ctx.resume();
+          const tone = ctx.createOscillator(), output = ctx.createMediaStreamDestination();
+          tone.connect(output);
+          tone.start();
+          window.odinCaptureFixture = {ctx, stream:output.stream};
+          return output.stream;
+        }});
+    }""")
+    page.locator("#dictateLocal").click()
+    expect(page.locator("#dictationStatus")).to_contain_text("Listening locally")
+    page.wait_for_function("""() => window.odinCaptureFixture.ctx.currentTime > 0.7""")
+    page.locator("#dictateLocal").click()
+    expect(page.locator("#message")).to_have_value("local audio fixture")
+    assert len(capture_sizes) == 1
+    assert page.evaluate("window.odinCaptureFixture.stream.getTracks().every(t=>t.readyState==='ended')")
+    expect(page.locator("#answer")).to_have_text("LINE ONE\nLINE TWO")
+    page.evaluate("window.odinCaptureFixture.ctx.close()")
+    page.unroute("**/api/dictation")
+    page.locator("#message").fill("")
 
     assert page.input_value("#message") == ""
     assert page.locator("aside.activity-sidebar").is_visible()

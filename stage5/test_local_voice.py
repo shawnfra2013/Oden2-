@@ -55,10 +55,10 @@ class VoiceRunnerTests(unittest.TestCase):
             args, options = run.call_args
             self.assertNotIn("a & b", args[0])
             self.assertEqual(options["input"], b"a & b")
-            self.assertEqual(options["timeout"], 18)
+            self.assertEqual(options["timeout"], local_voice.STARTUP_TIMEOUT_SECONDS)
             self.assertNotIn("OPENAI_API_KEY", options["env"])
             run.side_effect = subprocess.TimeoutExpired("fixture", 18)
-            with self.assertRaises(local_voice.VoiceUnavailable):
+            with self.assertRaisesRegex(local_voice.VoiceUnavailable, "timed out"):
                 local_voice.synthesize("a")
             run.side_effect = None
             run.return_value = subprocess.CompletedProcess([], 0, b"x" * 54)

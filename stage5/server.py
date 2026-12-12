@@ -78,6 +78,18 @@ def task_counts():
                 counts["other"] += 1
     return counts
 
+def dictation_config():
+    python = os.environ.get("ODIN_DICTATION_PYTHON")
+    model = os.environ.get("ODIN_DICTATION_MODEL")
+    token_hash = os.environ.get("ODIN_DICTATION_TOKENS_SHA256", "")
+    if not python or not model or len(token_hash) != 64 or any(ch not in "0123456789abcdef" for ch in token_hash):
+        return None
+    runtime, weights = Path(python), Path(model)
+    if not (runtime.is_absolute() and weights.is_absolute() and runtime.is_file() and weights.is_dir()):
+        return None
+    return {"python_executable": runtime, "model_dir": weights, "tokens_sha256": token_hash}
+
+
 def ask_ai(question, history=None, *, expected_provider=None):
     from chat_provider import ask_model
     return ask_model(question, history, expected_provider=expected_provider)
@@ -143,11 +155,13 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/local-tools.js":
             self.send_body(200, (ROOT.parent / "mobile/local-tools.js").read_bytes(),
                            "text/javascript; charset=utf-8")
-        elif path in {"/app.js", "/device-controls.js", "/heart-voice.js"}:
+        elif path in {"/app.js", "/device-controls.js", "/heart-voice.js", "/dictation-capture.js", "/dictation-worklet.js"}:
             self.send_body(
                 200, (ROOT / path[1:]).read_bytes(),
                 "text/javascript; charset=utf-8"
             )
+        elif path == "/api/dictation":
+            self.json_body(200, {"ready": dictation_config() is not None})
         elif path == "/api/health":
             from chat_provider import provider_status
 
@@ -217,6 +231,9 @@ class Handler(BaseHTTPRequestHandler):
             self.json_body(403, {"error": "Session authentication required"})
             return
         path = urlsplit(self.path).path
+        if path == "/api/dictation":
+            self.send_dictation()
+            return
         if path not in {"/api/chat", "/api/ui-edits", "/api/chat-history", "/api/read-aloud"}:
             self.json_body(404, {"error": "Not found"})
             return
@@ -353,6 +370,43 @@ class Handler(BaseHTTPRequestHandler):
             })
         finally:
             lock.release()
+
+    def send_dictation(self):
+        from local_dictation import DictationError, MAX_PCM_BYTES, MIN_PCM_BYTES, transcribe_pcm16
+
+        if self.headers.get("Content-Type") != "application/octet-stream":
+            self.json_body(415, {"error": "Local PCM audio required."})
+            return
+        try:
+            size = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            size = 0
+        if not MIN_PCM_BYTES <= size <= MAX_PCM_BYTES or size % 2:
+            self.json_body(413, {"error": "Recording length is outside the local limit."})
+            return
+        config = dictation_config()
+        if config is None:
+            self.json_body(503, {"error": "The local speech engine is not configured."})
+            return
+        try:
+            payload = self.rfile.read(size)
+            if len(payload) != size:
+                self.json_body(400, {"error": "Recording was incomplete."})
+                return
+            transcript = transcribe_pcm16(payload, **config)
+        except TimeoutError:
+            self.json_body(408, {"error": "Local recording did not finish uploading."})
+            return
+        except DictationError as exc:
+            reason = str(exc)
+            status = 409 if reason == "busy" else 503
+            note = {"busy": "Odin is already transcribing.",
+                    "timeout": "Local transcription timed out. Try a shorter recording."}.get(
+                        reason, "Local transcription was unavailable.")
+            self.json_body(status, {"error": note})
+            return
+        self.json_body(200, {"transcript": transcript})
+
 
     def send_history(self, data):
         if (not isinstance(data, dict) or set(data) - {"conversation_id"}

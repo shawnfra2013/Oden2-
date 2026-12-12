@@ -10,6 +10,7 @@ import wave
 
 MAX_TEXT = 500
 MAX_AUDIO = 5_000_000
+STARTUP_TIMEOUT_SECONDS = 35
 SPEAKER = 3  # af_heart in the pinned Kokoro v1.0 package, not v1.1.
 _BUSY = threading.Lock()
 
@@ -57,7 +58,7 @@ def synthesize(text):
         result = subprocess.run(
             [str(interpreter), "-I", "-B", str(Path(__file__).resolve()), str(data)],
             input=text.encode("utf-8"), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-            cwd=Path(__file__).resolve().parent, timeout=18, check=True,
+            cwd=Path(__file__).resolve().parent, timeout=STARTUP_TIMEOUT_SECONDS, check=True,
             env={key: os.environ[key] for key in
                  ("SYSTEMROOT", "WINDIR", "TEMP", "TMP") if key in os.environ},
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
@@ -74,6 +75,8 @@ def synthesize(text):
         except (wave.Error, EOFError, ValueError):
             raise VoiceUnavailable("Heart did not produce playable audio") from None
         return audio
+    except subprocess.TimeoutExpired:
+        raise VoiceUnavailable("Heart timed out while preparing audio. Try again.") from None
     except (OSError, subprocess.SubprocessError):
         raise VoiceUnavailable("Heart could not finish playback preparation") from None
     finally:
