@@ -245,7 +245,8 @@ el("send").addEventListener("click",async()=>{
   paintTurns(shownTurns);
   if(el("message").value===draft)el("message").value="";
   if(result.persisted)refreshChats();
-  el("chatStatus").textContent="Response received · Unverified · "+
+  el("chatStatus").textContent=(result.verification==="workstation_report" ?
+   "Workstation report · " : "Response received · Unverified · ")+
    (result.persisted?"Saved":"Not saved")+" · "+(result.elapsed_ms/1000).toFixed(1)+" s";
  }catch(e){
   if(e instanceof TypeError){aiReady=false;retry=setTimeout(refreshHealth,1000);}

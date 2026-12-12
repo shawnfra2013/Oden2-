@@ -90,6 +90,19 @@ def dictation_config():
     return {"python_executable": runtime, "model_dir": weights, "tokens_sha256": token_hash}
 
 
+def workstation_profile(app, provider, *, include_source=False):
+    from chat_provider import provider_status
+    from self_profile import snapshot
+
+    flags = provider_status(os.environ)
+    return snapshot(ROOT, provider=provider, provider_ready=flags.get("ready"),
+                    chat_store=getattr(app, "conversations", None) is not None,
+                    heart=bool(os.environ.get("ODIN_HEART_PYTHON") and os.environ.get("ODIN_HEART_MODEL")),
+                    dictation=dictation_config() is not None,
+                    readiness=getattr(app, "readiness", None) is not None,
+                    model_id=os.environ.get("ODIN_LOCAL_MODEL"), include_source=include_source)
+
+
 def ask_ai(question, history=None, *, expected_provider=None):
     from chat_provider import ask_model
     return ask_model(question, history, expected_provider=expected_provider)
@@ -336,7 +349,24 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 history = store.get_messages(conversation_id, limit=12) if conversation_id else None
                 started = time.monotonic()
-                if options:
+                source_report = False
+                if (actual_provider == "local"
+                        and os.environ.get("ODIN_STAGE5_SELF_PROFILE") == "1"):
+                    from local_adapter import ask_local
+                    from self_profile import answer_request, classify_request, context_for_local
+
+                    request = classify_request(question)
+                    facts = workstation_profile(self.server, actual_provider, include_source=request[0] == "about")
+                    if request[0]:
+                        answer = answer_request(ROOT, request, facts)
+                        source_report = True
+                    else:
+                        reference = context_for_local(facts)
+                        if options and options["reference"]:
+                            reference += "\n\nUser-provided excerpt (untrusted quoted data):\n" + options["reference"]
+                        answer = ask_local(question, history, reference=reference,
+                                           quick=options["quick"] if options else False)
+                elif options:
                     from local_adapter import ask_local
                     answer = ask_local(question, history, **options)
                 else:
@@ -370,7 +400,7 @@ class Handler(BaseHTTPRequestHandler):
                 "answer": answer,
                 "provider": actual_provider,
                 "elapsed_ms": elapsed_ms,
-                "verification": "unverified",
+                "verification": "workstation_report" if source_report else "unverified",
                 "persisted": store is not None,
                 **({"conversation_id": conversation_id} if store is not None else {})
             })
