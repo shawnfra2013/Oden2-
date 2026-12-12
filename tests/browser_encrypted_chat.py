@@ -8,7 +8,7 @@ import sys
 import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, SimpleHTTPRequestHandler, ThreadingHTTPServer
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 root = pathlib.Path.cwd()
 sys.path[:0] = [str(root), str(root / 'stage5')]
 from scripts import odin_encrypted_chat as crypto  # noqa: E402
@@ -215,7 +215,7 @@ with sync_playwright() as w:
     page.fill("#message", "<img src=x onerror=alert(1)>")
     page.click("#send")
     page.locator("#answer").filter(has_text="<IMG").wait_for()
-    page.wait_for_function("document.querySelector('#savedChats').options.length === 3")
+    expect(page.locator("#savedChats option")).to_have_count(3)
     second_chat = page.evaluate("sessionStorage.getItem('odin-stage5-conversation')")
     assert second_chat != stored_chat
     page.select_option("#savedChats", stored_chat)
