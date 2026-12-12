@@ -102,6 +102,11 @@ async function refreshHealth(){
   checking=false;
  }
 }
+el("message").addEventListener("keydown",event=>{
+ if(event.key!=="Enter"||event.shiftKey||event.ctrlKey||event.altKey||event.metaKey||event.isComposing)return;
+ event.preventDefault();
+ if(!event.repeat&&!el("send").disabled)el("send").click();
+});
 el("send").addEventListener("click",async()=>{
  const message=el("message").value.trim();
  if(!message||sending||!aiReady||!activeProvider)return;
