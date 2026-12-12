@@ -34,7 +34,15 @@ if ($engine -notmatch '^[A-Za-z]:\\' -or $engine -match '["\r\n]' -or
 }
 $arguments = '-NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -File "{0}"' -f $supervisor.FullName
 Import-Module ScheduledTasks
-$existing = @(Get-ScheduledTask | Where-Object { $_.TaskName -ieq $name -and $_.TaskPath -eq $taskPath })
+$taskInventory = @(Get-ScheduledTask)
+$existing = @($taskInventory | Where-Object { $_.TaskName -ieq $name -and $_.TaskPath -eq $taskPath })
+$equivalent = @($taskInventory | Where-Object {
+    ($_.TaskName -ine $name -or $_.TaskPath -ne $taskPath) -and @(
+        $_.Actions | Where-Object {
+            ([string]$_.Arguments).IndexOf($supervisor.FullName, [StringComparison]::OrdinalIgnoreCase) -ge 0
+        }
+    ).Count -gt 0
+})
 $owned = $false
 if ($existing.Count -eq 1) {
     $task = $existing[0]
@@ -48,7 +56,7 @@ if ($existing.Count -eq 1) {
         $actions[0].WorkingDirectory -ieq $folder.FullName
 }
 if ($Mode -eq 'Status') {
-    [pscustomobject]@{ Task = $name; Status = if (!$existing.Count) {'NotInstalled'} elseif ($owned) {'Installed'} else {'NameConflict'} }
+    [pscustomobject]@{ Task = $name; Status = if ($owned) {'Installed'} elseif ($existing.Count) {'NameConflict'} elseif ($equivalent.Count) {'ExistingSupervisorTask'} else {'NotInstalled'} }
     return
 }
 if ($existing.Count -and !$owned) { throw 'Existing task differs from the managed hook; nothing changed.' }
@@ -58,6 +66,7 @@ if ($Mode -eq 'Remove') {
     }
     return
 }
+if ($equivalent.Count) { throw 'Another task already calls the supervisor; do not register a duplicate.' }
 if (!$LauncherSha256 -or !$SupervisorSha256 -or
     (Get-FileHash -LiteralPath $launcher.FullName -Algorithm SHA256).Hash -ine $LauncherSha256 -or
     (Get-FileHash -LiteralPath $supervisor.FullName -Algorithm SHA256).Hash -ine $SupervisorSha256) {
