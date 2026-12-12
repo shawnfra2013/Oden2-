@@ -4,7 +4,6 @@
   const draft = document.getElementById("message");
   const note = document.getElementById("dictationStatus");
   const builtin = mic.onclick;
-  const sampleRate = 16000;
   const maximum = 480000;
   let active;
   function phase(s, next, text) {
@@ -34,6 +33,7 @@
     if (s !== active || s.phase === "decoding") return;
     release(s);
     if (s.bytes < 3200) { finish(s, "That recording was too short."); return; }
+    if (!s.heard) { finish(s, "No mic signal detected. Check the microphone selected in your browser."); return; }
     phase(s, "decoding", "Transcribing on this device…");
     const pcm = new Uint8Array(s.bytes);
     let pos = 0;
@@ -70,7 +70,7 @@
     if (active) { stop(active); return; }
     // The in-browser fallback has its own Stop toggle; don't strand an active recording.
     if (mic.getAttribute("aria-pressed") === "true") { builtin?.(); return; }
-    const s = {phase:"checking", controller:new AbortController(), chunks:[], bytes:0};
+    const s = {phase:"checking", controller:new AbortController(), chunks:[], bytes:0, heard:false};
     active = s;
     phase(s, "checking", "Checking local dictation…");
     try {
@@ -95,9 +95,9 @@
       });
       if (active !== s) { stream.getTracks().forEach(track => track.stop()); return; }
       s.stream = stream;
-      const context = s.context = new Audio({sampleRate});
-      if (context.sampleRate !== sampleRate || !context.audioWorklet) {
-        finish(s, "This browser could not start 16 kHz recording.");
+      const context = s.context = new Audio();
+      if (!context.audioWorklet || context.sampleRate < 8000 || context.sampleRate > 192000) {
+        finish(s, "This browser could not start local audio capture.");
         return;
       }
       await context.audioWorklet.addModule("/dictation-worklet.js");
@@ -114,17 +114,31 @@
         }
         s.bytes += data.byteLength;
         s.chunks.push(data);
+        if (!s.heard) {
+          const view = new DataView(data);
+          let energy = 0;
+          for (let i = 0; i < data.byteLength; i += 2) energy += (view.getInt16(i,true) / 32768)**2;
+          if (data.byteLength && Math.sqrt(energy / (data.byteLength / 2)) >= .0025) {
+            s.heard = true;
+            if (s.phase === "listening") note.textContent = "Mic input detected. Click the mic to finish.";
+          }
+        }
       };
       node.onprocessorerror = () => finish(s, "Microphone capture stopped unexpectedly.");
       context.createMediaStreamSource(stream).connect(node);
       node.connect(context.destination); // worklet never writes input to this silent output
       await context.resume();
       if (active !== s || s.phase === "decoding") return;
-      phase(s, "listening", "Listening locally… click the mic to finish. Limit: 15 seconds.");
+      phase(s, "listening", s.heard ? "Mic input detected. Click the mic to finish." : "Listening locally… waiting for mic input.");
       s.timer = setTimeout(() => { if (active === s) stop(s); }, 15500);
     } catch (error) {
-      if (s === active) finish(s, error.name === "NotAllowedError" ?
-        "Microphone permission wasn’t granted." : "Local dictation couldn’t start.");
+      if (s === active) finish(s, ({
+        NotAllowedError:"Microphone permission wasn’t granted for this site.",
+        NotFoundError:"The browser couldn’t find a microphone.",
+        NotReadableError:"The browser couldn’t open the selected microphone.",
+        OverconstrainedError:"The selected microphone doesn’t support this capture mode.",
+        NotSupportedError:"This browser couldn’t open its audio stream for local capture."
+      })[error.name] || "Local dictation couldn’t start.");
     }
   };
   const cancel = () => { if (active) finish(active); };

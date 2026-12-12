@@ -47,6 +47,35 @@
     mic.setAttribute("aria-label", on ? "Stop dictation" : "Dictate locally");
     mic.title = on ? "Stop dictation" : "Dictate locally";
   }
+  function waitForVoice(signal) {
+    return new Promise((resolve, reject) => {
+      if (signal.aborted) { reject(new DOMException("Stopped", "AbortError")); return; }
+      const abort = () => { clearTimeout(timer); reject(new DOMException("Stopped", "AbortError")); };
+      const timer = setTimeout(() => {
+        signal.removeEventListener("abort", abort);
+        resolve();
+      }, 1900);
+      signal.addEventListener("abort", abort, {once:true});
+    });
+  }
+  async function requestHeart(text, signal, onBusy) {
+    const begin = performance.now();
+    while (true) {
+      const response = await fetch("/api/read-aloud", {
+        method: "POST",
+        headers: {"Content-Type": "application/json", "X-Odin-Request": "chat"},
+        body: JSON.stringify({text}), signal,
+      });
+      if (response.ok) return response;
+      const problem = await response.json().catch(() => ({}));
+      if (response.status !== 409 || problem.code !== "heart_busy") {
+        throw new Error(problem.error || "Heart is unavailable.");
+      }
+      if (performance.now() - begin >= 38000) throw new Error("Heart is still busy. Try again in a moment.");
+      onBusy();
+      await waitForVoice(signal);
+    }
+  }
   function clear() {
     stopVoice();
     stopDictation();
@@ -90,19 +119,11 @@
     request = new AbortController();
     status.textContent = "Preparing Heart locally…";
     try {
-      const response = await fetch("/api/read-aloud", {
-        method: "POST",
-        headers: {"Content-Type": "application/json", "X-Odin-Request": "chat"},
-        body: JSON.stringify({text: clipped ? excerpt.trimEnd() + "…" : excerpt}),
-        signal: request.signal,
+      const response = await requestHeart(clipped ? excerpt.trimEnd() + "…" : excerpt, request.signal, () => {
+        if (id === generation) status.textContent = "Finishing earlier audio. This reply will play next…";
       });
       if (id !== generation) return;
-      if (!response.ok) {
-        const problem = await response.json().catch(() => ({}));
-        if (id === generation) stopVoice(problem.error || "Heart is unavailable.");
-        return;
-      }
-      if (response.headers.get("Content-Type") !== "audio/wav") throw new Error("bad audio");
+      if (response.headers.get("Content-Type") !== "audio/wav") throw new Error("Heart returned unusable audio.");
       const audio = await response.blob();
       if (id !== generation) return;
       url = URL.createObjectURL(audio);
@@ -110,8 +131,8 @@
       await player.play();
       if (id === generation) status.textContent = clipped ?
         "Playing the first part of the reply with Heart." : "Playing Heart locally.";
-    } catch {
-      if (id === generation) stopVoice("Heart didn’t play. Retry or choose the browser voice.");
+    } catch (error) {
+      if (id === generation) stopVoice(error.message || "Heart didn’t play. Retry or choose the browser voice.");
     }
   });
 

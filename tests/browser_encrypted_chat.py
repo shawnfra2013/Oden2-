@@ -246,10 +246,20 @@ with sync_playwright() as w:
     page.locator("#latestReplyActions").get_by_role("button", name="Copy response").click()
     expect(page.locator("#latestReplyActions .reply-status")).to_have_text("Copied.")
     assert page.evaluate("window.odinCopyFixture") == "LINE ONE\nLINE TWO"
-    page.route("**/api/read-aloud", lambda route: route.fulfill(
-        status=503, json={"error":"Voice test unavailable"}))
+    voice_attempts = []
+
+    def busy_heart(route):
+        voice_attempts.append(1)
+        if len(voice_attempts) == 1:
+            route.fulfill(status=409, json={"code":"heart_busy"})
+        else:
+            route.fulfill(status=503, json={"error":"Voice test unavailable"})
+
+    page.route("**/api/read-aloud", busy_heart)
     page.locator("#latestReplyActions").get_by_role("button", name="Read response with Heart").click()
+    expect(page.locator("#latestReplyActions .reply-status")).to_contain_text("Finishing earlier audio")
     expect(page.locator("#latestReplyActions .reply-status")).to_have_text("Voice test unavailable")
+    assert len(voice_attempts) == 2
     expect(page.locator("#latestReplyActions").get_by_role("button", name="Read response with Heart")).to_have_attribute("aria-pressed", "false")
     page.unroute("**/api/read-aloud")
     page.locator("#dictateLocal").click()
@@ -276,7 +286,7 @@ with sync_playwright() as w:
     page.evaluate("""() => {
       Object.defineProperty(navigator.mediaDevices, "getUserMedia", {configurable:true,
         value: async () => {
-          const ctx = new AudioContext({sampleRate:16000});
+          const ctx = new AudioContext({sampleRate:48000});
           await ctx.resume();
           const tone = ctx.createOscillator(), output = ctx.createMediaStreamDestination();
           tone.connect(output);
@@ -286,7 +296,7 @@ with sync_playwright() as w:
         }});
     }""")
     page.locator("#dictateLocal").click()
-    expect(page.locator("#dictationStatus")).to_contain_text("Listening locally")
+    expect(page.locator("#dictationStatus")).to_contain_text("Mic input detected")
     page.wait_for_function("""() => window.odinCaptureFixture.ctx.currentTime > 0.7""")
     page.locator("#dictateLocal").click()
     expect(page.locator("#message")).to_have_value("local audio fixture")

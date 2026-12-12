@@ -19,6 +19,10 @@ class VoiceUnavailable(RuntimeError):
     """The local voice is disabled, busy or failed."""
 
 
+class HeartBusy(VoiceUnavailable):
+    """An earlier request is still preparing audio."""
+
+
 def validate_text(data):
     if not isinstance(data, dict) or set(data) != {"text"}:
         raise ValueError("Expected only reply text")
@@ -51,7 +55,7 @@ def _configured_path(key, *, directory=False):
 
 def synthesize(text):
     if not _BUSY.acquire(blocking=False):
-        raise VoiceUnavailable("Heart is already speaking")
+        raise HeartBusy("Heart is finishing an earlier audio request")
     try:
         interpreter = _configured_path("ODIN_HEART_PYTHON")
         data = _configured_path("ODIN_HEART_MODEL", directory=True)

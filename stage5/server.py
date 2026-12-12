@@ -254,10 +254,12 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_readiness(data)
                 return
             if path == "/api/read-aloud":
-                from local_voice import VoiceUnavailable, synthesize, validate_text
+                from local_voice import HeartBusy, VoiceUnavailable, synthesize, validate_text
                 text = validate_text(data)
                 try:
                     audio = synthesize(text)
+                except HeartBusy:
+                    self.json_body(409, {"error": "Heart is finishing earlier audio.", "code": "heart_busy"})
                 except VoiceUnavailable as exc:
                     self.json_body(503, {"error": str(exc)})
                 else:

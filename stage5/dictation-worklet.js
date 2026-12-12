@@ -7,6 +7,8 @@ class OdinPcmCapture extends AudioWorkletProcessor {
     this.chunk = new ArrayBuffer(4096);
     this.buffer = new DataView(this.chunk);
     this.done = false;
+    this.weight = 0;
+    this.sum = 0;
     this.port.onmessage = event => {
       if (event.data === "finish") this.finish();
     };
@@ -31,9 +33,23 @@ class OdinPcmCapture extends AudioWorkletProcessor {
       let x = 0;
       for (const channel of channels) x += channel[i] || 0;
       x = Math.max(-1, Math.min(1, x / channels.length));
-      this.buffer.setInt16(this.offset++ * 2, Math.round((x < 0 ? 32768 : 32767) * x), true);
-      if (this.offset === 2048) this.flush();
-      if (++this.count === 240000) { this.finish(); return false; }
+      // Resample from the audio device's native graph rate rather than requiring
+      // the browser to open the device into a forced 16 kHz AudioContext.
+      let remaining = 16000;
+      while (remaining > 0) {
+        const take = Math.min(remaining, sampleRate - this.weight);
+        this.weight += take;
+        this.sum += x * take;
+        remaining -= take;
+        if (this.weight >= sampleRate) {
+          const sample = this.sum / sampleRate;
+          this.weight = 0;
+          this.sum = 0;
+          this.buffer.setInt16(this.offset++ * 2, Math.round((sample < 0 ? 32768 : 32767) * sample), true);
+          if (this.offset === 2048) this.flush();
+          if (++this.count === 240000) { this.finish(); return false; }
+        }
+      }
     }
     return true;
   }

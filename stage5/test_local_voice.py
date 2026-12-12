@@ -30,6 +30,10 @@ class VoiceRouteTests(unittest.TestCase):
             self.assertEqual(self.request("GET", route)[0], 404)
             self.assertEqual(self.request("POST", route, valid, headers)[0], 503)
             run.assert_called_once_with("A synthetic reply.")
+        with patch.object(local_voice, "synthesize", side_effect=local_voice.HeartBusy("fixture")):
+            status, data = self.request("POST", route, valid, headers)
+            self.assertEqual(status, 409)
+            self.assertEqual(json.loads(data)["code"], "heart_busy")
         with patch.object(local_voice, "synthesize", return_value=b"RIFF audio"):
             self.assertEqual(self.request("POST", route, valid, headers), (200, b"RIFF audio"))
 
