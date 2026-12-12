@@ -216,9 +216,10 @@ with sync_playwright() as w:
     page.fill("#message", "<img src=x onerror=alert(1)>")
     page.click("#send")
     page.locator("#answer").filter(has_text="<IMG").wait_for()
-    expect(page.locator("#savedChats option")).to_have_count(3)
     second_chat = page.evaluate("sessionStorage.getItem('odin-stage5-conversation')")
     assert second_chat != stored_chat
+    for chat_id in (stored_chat, second_chat):
+        expect(page.locator(f'#savedChats option[value="{chat_id}"]')).to_have_count(1)
     page.select_option("#savedChats", stored_chat)
     page.locator("#historyMessages .user-message").filter(has_text="line one").wait_for()
     assert "<img" not in page.locator("#chatThread").text_content()
