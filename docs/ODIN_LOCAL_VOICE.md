@@ -8,6 +8,13 @@ provider fallback, subscription, new listener or automatic playback.
 a local synthesis already started can finish within its fixed timeout.
 Text chat is independent of the voice runner.
 
+On longer answers the Workstation prepares a short first clip and plays it while
+at most one next clip is prepared. Stop cancels playback and further browser
+requests. The local model is loaded only on demand and reused for 45 seconds
+after the last completed synthesis. Idle expiry, timeout, a failed worker, or
+application shutdown releases the worker; there is no always-on voice service,
+extra port, or stored reply audio. A new request after idle expiry is cold again.
+
 ## Runtime
 
 Opt in through the trusted Workstation launch environment only:

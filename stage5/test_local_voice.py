@@ -1,9 +1,9 @@
 import io
 import json
 from pathlib import Path
-import subprocess
+import struct
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import wave
 
 import local_voice
@@ -47,24 +47,48 @@ class VoiceRunnerTests(unittest.TestCase):
             local_voice.validate_text({"text": "abc\0def"})
         self.assertEqual(local_voice.validate_text({"text": " abc\n def  "}), "abc def")
 
-    def test_timeout_and_no_command_interpolation(self):
+    def test_worker_reuse_expiry_and_bad_audio_recovery(self):
         out = io.BytesIO()
         with wave.open(out, "wb") as wav:
             wav.setparams((1, 2, 24000, 0, "NONE", "not compressed"))
             wav.writeframes(b"\x01\x00")
+        audio = out.getvalue()
+        worker = Mock()
+        worker.args = (Path("/inert"), Path("/inert"))
+        worker.process.poll.return_value = None
+        worker.request.return_value = audio
         with patch.object(local_voice, "_configured_path", return_value=Path("/inert")), patch.object(
-            local_voice.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, out.getvalue())
-        ) as run:
-            self.assertEqual(local_voice.synthesize("a & b"), out.getvalue())
-            args, options = run.call_args
-            self.assertNotIn("a & b", args[0])
-            self.assertEqual(options["input"], b"a & b")
-            self.assertEqual(options["timeout"], local_voice.STARTUP_TIMEOUT_SECONDS)
-            self.assertNotIn("OPENAI_API_KEY", options["env"])
-            run.side_effect = subprocess.TimeoutExpired("fixture", 18)
+            local_voice, "_Worker", return_value=worker
+        ) as spawn, patch.object(local_voice.threading, "Timer"):
+            self.addCleanup(local_voice._at_exit)
+            self.assertEqual(local_voice.synthesize("a & b"), audio)
+            token = local_voice._epoch
+            self.assertEqual(local_voice.synthesize("again"), audio)
+            spawn.assert_called_once()
+            local_voice._expire(token)
+            worker.close.assert_not_called()
+            local_voice._expire(local_voice._epoch)
+            worker.close.assert_called_once()
+            self.assertIsNone(local_voice._voice)
+            worker.request.return_value = b"x" * 54
+            with self.assertRaisesRegex(local_voice.VoiceUnavailable, "playable"):
+                local_voice.synthesize("a")
+            self.assertIsNone(local_voice._voice)
+            worker.request.side_effect = local_voice.VoiceUnavailable("Heart timed out")
             with self.assertRaisesRegex(local_voice.VoiceUnavailable, "timed out"):
                 local_voice.synthesize("a")
-            run.side_effect = None
-            run.return_value = subprocess.CompletedProcess([], 0, b"x" * 54)
-            with self.assertRaises(local_voice.VoiceUnavailable):
-                local_voice.synthesize("a")
+            self.assertIsNone(local_voice._voice)
+
+    def test_framing_loads_once_and_bounds_requests(self):
+        phrases = (b"a & b", b"another")
+        source = io.BytesIO(b"".join(struct.pack("!I", len(x)) + x for x in phrases))
+        out = io.BytesIO()
+        with patch.object(local_voice, "_load_tts", return_value=object()) as load, patch.object(
+            local_voice, "_wave_bytes", return_value=b"fixture-audio"
+        ) as render:
+            local_voice._serve(Path("/inert"), source, out)
+            load.assert_called_once()
+            self.assertEqual([call.args[1] for call in render.call_args_list], ["a & b", "another"])
+            self.assertEqual(out.getvalue(), (struct.pack("!I", 13) + b"fixture-audio") * 2)
+            with self.assertRaisesRegex(ValueError, "Invalid input size"):
+                local_voice._serve(Path("/inert"), io.BytesIO(struct.pack("!I", 5001)), io.BytesIO())

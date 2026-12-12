@@ -85,7 +85,44 @@
   get("readLocal").addEventListener("click", () => { stopVoice(); stopDictation(); }, true);
   ["pagehide", "odin-session-lock"].forEach(event => window.addEventListener(event, clear));
   document.addEventListener("odin-chat-paint", clear);
-  player.addEventListener("ended", () => stopVoice("Playback finished."));
+
+  function splitReply(reply) {
+    const all = Array.from(reply.replace(/\s+/g, " "));
+    let rest = all.slice(0, 496).join("").trim();
+    const chunks = [];
+    while (rest) {
+      const limit = chunks.length === 0 ? 48 : 60;
+      const points = Array.from(rest);
+      if (points.length <= limit) { chunks.push(rest); break; }
+      const part = points.slice(0, limit).join("");
+      const strong = Math.max(...Array.from(part.matchAll(/[.!?;:]\s/g), m => m.index + 1), 0);
+      const word = part.lastIndexOf(" ");
+      const cut = strong >= 18 ? strong : word >= 18 ? word : part.length;
+      chunks.push(rest.slice(0, cut).trim());
+      rest = rest.slice(cut).trimStart();
+    }
+    if (all.length > 496) chunks[chunks.length - 1] += "…";
+    return {chunks, clipped: all.length > 496};
+  }
+  function playClip(src, signal, onPlaying) {
+    return new Promise((resolve, reject) => {
+      if (signal.aborted) { reject(new DOMException("Stopped", "AbortError")); return; }
+      const tidy = () => {
+        player.removeEventListener("ended", ended);
+        player.removeEventListener("error", failed);
+        signal.removeEventListener("abort", abort);
+      };
+      const ended = () => { tidy(); resolve(); };
+      const failed = () => { tidy(); reject(new Error("Heart audio didn’t play.")); };
+      const abort = () => { tidy(); reject(new DOMException("Stopped", "AbortError")); };
+      player.addEventListener("ended", ended, {once:true});
+      player.addEventListener("error", failed, {once:true});
+      signal.addEventListener("abort", abort, {once:true});
+      player.src = src;
+      player.play().then(onPlaying, failed);
+    });
+  }
+
 
   get("chatThread").addEventListener("click", async event => {
     const button = event.target.closest("button[data-reply-action]");
@@ -108,29 +145,38 @@
     stopVoice();
     stopDictation();
     window.speechSynthesis?.cancel();
-    const points = Array.from(reply.replace(/\s+/g, " "));
-    const excerpt = points.slice(0, 496).join("");
-    const clipped = points.length > 496;
+    const {chunks, clipped} = splitReply(reply);
     const id = generation;
     active = {button, status};
     button.textContent = "Stop";
     button.setAttribute("aria-pressed", "true");
     button.setAttribute("aria-label", "Stop reading response");
     request = new AbortController();
-    status.textContent = "Preparing Heart locally…";
+    const signal = request.signal;
+    status.textContent = "Preparing the first part with Heart…";
+    const prepare = (part, initial) => requestHeart(part, signal, () => {
+      if (initial && id === generation) status.textContent = "Finishing earlier audio. This reply will play next…";
+    }).then(async res => {
+      if (res.headers.get("Content-Type") !== "audio/wav") throw new Error("Heart returned unusable audio.");
+      return {audio: await res.blob()};
+    }).catch(error => ({error}));
     try {
-      const response = await requestHeart(clipped ? excerpt.trimEnd() + "…" : excerpt, request.signal, () => {
-        if (id === generation) status.textContent = "Finishing earlier audio. This reply will play next…";
-      });
-      if (id !== generation) return;
-      if (response.headers.get("Content-Type") !== "audio/wav") throw new Error("Heart returned unusable audio.");
-      const audio = await response.blob();
-      if (id !== generation) return;
-      url = URL.createObjectURL(audio);
-      player.src = url;
-      await player.play();
-      if (id === generation) status.textContent = clipped ?
-        "Playing the first part of the reply with Heart." : "Playing Heart locally.";
+      let next = prepare(chunks[0], true);
+      for (let i = 0; i < chunks.length; i++) {
+        const result = await next;
+        if (id !== generation) return;
+        if (result.error) throw result.error;
+        if (i + 1 < chunks.length) next = prepare(chunks[i + 1], false);
+        if (url) URL.revokeObjectURL(url);
+        url = URL.createObjectURL(result.audio);
+        await playClip(url, signal, () => {
+          if (id === generation) status.textContent = clipped ?
+            "Playing Heart locally (first 496 characters)." : "Playing Heart locally.";
+        });
+        if (id !== generation) return;
+        if (i + 1 < chunks.length) status.textContent = "Preparing the next part…";
+      }
+      if (id === generation) stopVoice("Playback finished.");
     } catch (error) {
       if (id === generation) stopVoice(error.message || "Heart didn’t play. Retry or choose the browser voice.");
     }

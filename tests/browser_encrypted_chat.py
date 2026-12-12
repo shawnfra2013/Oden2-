@@ -262,6 +262,26 @@ with sync_playwright() as w:
     assert len(voice_attempts) == 2
     expect(page.locator("#latestReplyActions").get_by_role("button", name="Read response with Heart")).to_have_attribute("aria-pressed", "false")
     page.unroute("**/api/read-aloud")
+    import io
+    import wave
+    output = io.BytesIO()
+    with wave.open(output, "wb") as fixture_audio:
+        fixture_audio.setparams((1, 2, 24000, 0, "NONE", "not compressed"))
+        fixture_audio.writeframes(bytes(12000))
+    clips = []
+
+    def heart_clips(route):
+        clips.append(route.request.post_data_json["text"])
+        route.fulfill(content_type="audio/wav", body=output.getvalue())
+
+    long_reply = "Thanks for asking! The local system is ready to help. You can ask it for the next check."
+    page.locator("#answer").evaluate("(node, text) => node.textContent=text", long_reply)
+    page.route("**/api/read-aloud", heart_clips)
+    page.locator("#latestReplyActions").get_by_role("button", name="Read response with Heart").click()
+    expect(page.locator("#latestReplyActions .reply-status")).to_have_text("Playback finished.")
+    assert len(clips) >= 2 and " ".join(clips) == long_reply and len(clips[0]) <= 48
+    page.unroute("**/api/read-aloud")
+    page.locator("#answer").evaluate("(node, text) => node.textContent=text", "LINE ONE\nLINE TWO")
     page.locator("#dictateLocal").click()
     expect(page.locator("#dictationStatus")).to_have_text("Listening on this device…")
     assert page.evaluate("window.odinSpeechLocal && window.odinSpeechInstance.processLocally")
