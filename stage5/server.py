@@ -14,10 +14,19 @@ from subprocess import TimeoutExpired
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT.parent))
+# The Windows launcher executes this file with runpy from a release overlay.
+sys.path.insert(1, str(ROOT))
 WORKSPACE = Path.home() / "odin-workspace"
 HOST = "127.0.0.1"
 PORT = 8765
 MAX_INPUT = 4000
+MAX_HISTORY_MESSAGES = 100
+MAX_RECENT_CONVERSATIONS = 30
+
+def valid_conversation_id(value):
+    return (isinstance(value, str) and len(value) == 32
+            and all(char in "0123456789abcdef" for char in value))
+
 
 def disconnect_status():
     path = WORKSPACE / "state/odin-relay/relay-journal.sqlite3"
@@ -206,7 +215,8 @@ class Handler(BaseHTTPRequestHandler):
         if not token or not hmac.compare_digest(supplied, token):
             self.json_body(403, {"error": "Session authentication required"})
             return
-        if urlsplit(self.path).path not in {"/api/chat", "/api/ui-edits"}:
+        path = urlsplit(self.path).path
+        if path not in {"/api/chat", "/api/ui-edits", "/api/chat-history"}:
             self.json_body(404, {"error": "Not found"})
             return
         if self.headers.get("Content-Type") != "application/json":
@@ -221,7 +231,10 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             data = json.loads(self.rfile.read(length))
-            if urlsplit(self.path).path == "/api/ui-edits":
+            if path == "/api/chat-history":
+                self.send_history(data)
+                return
+            if path == "/api/ui-edits":
                 from scripts.odin_ui_edits import approve
                 if not isinstance(data, dict) or set(data) != {"settings", "version"}:
                     raise ValueError("Invalid edit")
@@ -255,11 +268,7 @@ class Handler(BaseHTTPRequestHandler):
             self.json_body(409, {"error": "Model selection changed. Refresh before sending."})
             return
         conversation_id = data.get("conversation_id")
-        if conversation_id is not None and (
-            not isinstance(conversation_id, str)
-            or len(conversation_id) != 32
-            or any(char not in "0123456789abcdef" for char in conversation_id)
-        ):
+        if conversation_id is not None and not valid_conversation_id(conversation_id):
             self.json_body(400, {"error": "Invalid conversation ID"})
             return
         if os.environ.get("ODIN_STAGE5_ENABLE_AI") != "1":
@@ -333,6 +342,29 @@ class Handler(BaseHTTPRequestHandler):
             })
         finally:
             lock.release()
+
+    def send_history(self, data):
+        if (not isinstance(data, dict) or set(data) - {"conversation_id"}
+                or ("conversation_id" in data and not valid_conversation_id(data["conversation_id"]))):
+            self.json_body(400, {"error": "Invalid chat history request"})
+            return
+        store = getattr(self.server, "conversations", None)
+        if store is None:
+            self.json_body(503, {"error": "Chat history unavailable"})
+            return
+        try:
+            if "conversation_id" not in data:
+                self.json_body(200, {"conversations": store.recent(MAX_RECENT_CONVERSATIONS)})
+                return
+            conversation_id = data["conversation_id"]
+            if not store.exists(conversation_id):
+                self.json_body(404, {"error": "Conversation not found"})
+                return
+            messages = store.get_messages(conversation_id, MAX_HISTORY_MESSAGES + 1)
+            self.json_body(200, {"messages": messages[-MAX_HISTORY_MESSAGES:],
+                                 "has_older": len(messages) > MAX_HISTORY_MESSAGES})
+        except (sqlite3.Error, OSError):
+            self.json_body(503, {"error": "Chat history unavailable"})
 
     def log_message(self, format, *args):
         pass

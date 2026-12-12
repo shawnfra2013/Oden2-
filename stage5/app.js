@@ -56,10 +56,90 @@ function selectConversation(id){
   else sessionStorage.removeItem(storageKey);
  }catch{}
 }
+let shownTurns=[];
+let historyLoading=false;
+let recentVersion=0;
+let hasOlder=false;
+function historyStatus(extra=""){
+ el("historyStatus").textContent=extra||(hasOlder?"Showing the latest 50 completed turns.":"");
+}
+function syncComposer(){
+ el("newChat").disabled=sending||historyLoading;
+ el("savedChats").disabled=sending||historyLoading||el("savedChats").options.length<=1;
+ el("send").disabled=sending||historyLoading||!aiReady;
+}
+function paintTurns(turns){
+ const older=turns.slice(0,-2).map(turn=>{
+  const bubble=document.createElement(turn.role==="user"?"div":"pre");
+  bubble.className=turn.role==="user"?"user-message":"assistant-message";
+  bubble.textContent=turn.content;
+  return bubble;
+ });
+ el("historyMessages").replaceChildren(...older);
+ el("sentMessage").textContent=turns.at(-2)?.content||"";
+ el("sentMessage").hidden=turns.length===0;
+ el("answer").textContent=turns.at(-1)?.content||"";
+ el("chatThread").scrollTop=el("chatThread").scrollHeight;
+}
+async function readHistory(body){
+ const response=await fetch("/api/chat-history",{
+  method:"POST",cache:"no-store",
+  headers:{"Content-Type":"application/json","X-Odin-Request":"chat"},
+  body:JSON.stringify(body)
+ });
+ if(!response.ok){
+  const error=Error("Saved chats unavailable.");
+  error.status=response.status;
+  throw error;
+ }
+ return response.json();
+}
+async function refreshChats(){
+ const version=++recentVersion;
+ try{
+  const result=await readHistory({});
+  if(version!==recentVersion)return;
+  const current=new Option("Recent chats…","");
+  current.disabled=true;
+  el("savedChats").replaceChildren(current,...result.conversations.map(chat=>
+   new Option(chat.title.replace(/\s+/g," ").trim()||"Saved conversation",chat.id)));
+  el("savedChats").value=conversationId||"";
+  if(el("savedChats").selectedIndex<0)el("savedChats").value="";
+ }catch{
+  if(version===recentVersion)historyStatus("Saved chats unavailable.");
+ }finally{syncComposer();}
+}
+async function restoreChat(id){
+ if(sending||historyLoading||!id)return;
+ historyLoading=true;
+ syncComposer();
+ historyStatus("Loading conversation…");
+ try{
+  const data=await readHistory({conversation_id:id});
+  selectConversation(id);
+  shownTurns=data.messages;
+  hasOlder=data.has_older;
+  paintTurns(shownTurns);
+  historyStatus();
+ }catch(error){
+  if(error.status===404&&id===conversationId&&shownTurns.length===0)selectConversation(undefined);
+  historyStatus(error.status===404?"Conversation not found.":"Saved conversation unavailable.");
+ }finally{
+  el("savedChats").value=conversationId||"";
+  if(el("savedChats").selectedIndex<0)el("savedChats").value="";
+  historyLoading=false;
+  syncComposer();
+ }
+}
+el("savedChats").addEventListener("change",()=>restoreChat(el("savedChats").value));
 el("newChat").addEventListener("click",()=>{
  selectConversation(undefined);
- el("answer").textContent="";
+ shownTurns=[];
+ hasOlder=false;
+ paintTurns(shownTurns);
  el("message").value="";
+ el("savedChats").value="";
+ historyStatus();
  el("chatStatus").textContent="New conversation.";
 });
 async function getJSON(path){
@@ -83,7 +163,7 @@ async function refreshHealth(){
   activeProvider=["local","groq","openai"].includes(health.provider)?health.provider:null;
   el("localOptions").hidden=health.provider!=="local";
   aiReady=health.ai_configured===true && activeProvider!==null;
-  el("send").disabled=sending||!aiReady;
+  syncComposer();
   if(!sending)el("chatStatus").textContent=({
     configured_not_tested:"Model configured. Send a message to check inference.",
     ai_disabled:"AI is disabled on Odin.",
@@ -102,12 +182,17 @@ async function refreshHealth(){
   checking=false;
  }
 }
+el("message").addEventListener("keydown",event=>{
+ if(event.key!=="Enter"||event.shiftKey||event.ctrlKey||event.altKey||event.metaKey||event.isComposing)return;
+ event.preventDefault();
+ if(!event.repeat&&!el("send").disabled)el("send").click();
+});
 el("send").addEventListener("click",async()=>{
- const message=el("message").value.trim();
- if(!message||sending||!aiReady||!activeProvider)return;
+ const draft=el("message").value;
+ const message=draft.trim();
+ if(!message||sending||historyLoading||!aiReady||!activeProvider)return;
  sending=true;
- el("send").disabled=true;
- el("newChat").disabled=true;
+ syncComposer();
  el("chatStatus").textContent="Waiting for AI response...";
  try{
   const body={message,conversation_id:conversationId,expected_provider:activeProvider};
@@ -129,21 +214,28 @@ el("send").addEventListener("click",async()=>{
    }
    if(response.status===404&&conversationId){
     selectConversation(undefined);
+    shownTurns=[];
+    hasOlder=false;
+    paintTurns(shownTurns);
+    refreshChats();
     throw Error("Conversation expired. Send again to start a new chat.");
    }
    throw Error(result.error||"Request failed");
   }
   selectConversation(result.conversation_id);
-  el("answer").textContent=result.answer;
+  shownTurns.push({role:"user",content:message},{role:"assistant",content:result.answer});
+  if(shownTurns.length>100){shownTurns=shownTurns.slice(-100);hasOlder=true;historyStatus();}
+  paintTurns(shownTurns);
+  if(el("message").value===draft)el("message").value="";
+  if(result.persisted)refreshChats();
   el("chatStatus").textContent="Response received · Unverified · "+
    (result.persisted?"Saved":"Not saved")+" · "+(result.elapsed_ms/1000).toFixed(1)+" s";
  }catch(e){
   if(e instanceof TypeError){aiReady=false;retry=setTimeout(refreshHealth,1000);}
   el("chatStatus").textContent=e.message;
  }finally{
-  el("newChat").disabled=false;
   sending=false;
-  el("send").disabled=!aiReady;
+  syncComposer();
  }
 });
 async function refreshTasks(){
@@ -154,9 +246,13 @@ async function refreshTasks(){
   el("tasks").textContent="Task counts unavailable: "+e.message;
  }
 }
-el("reconnect").addEventListener("click",()=>{refreshHealth();refreshTasks();});
+el("reconnect").addEventListener("click",()=>{
+ refreshHealth();refreshTasks();refreshChats();
+ if(!el("message").value)restoreChat(conversationId);
+});
 window.addEventListener("online",refreshHealth);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshHealth();});
+restoreChat(conversationId).then(refreshChats);
 refreshHealth();
 refreshTasks();
 
