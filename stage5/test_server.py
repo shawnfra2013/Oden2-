@@ -1,6 +1,13 @@
 import http.client
 import json
+import subprocess
+import sys
 import threading
+import tempfile
+from pathlib import Path
+from unittest.mock import patch
+
+from conversation_store import ConversationStore
 import unittest
 from http.server import HTTPServer
 
@@ -43,6 +50,118 @@ class Stage55Tests(unittest.TestCase):
         content = response.read()
         connection.close()
         return status, content
+
+    def test_readiness_auth_status_lifecycle_and_stale_request(self):
+        from readiness_control import ReadinessSlot
+        from scripts.odin_itinerary import Itinerary
+
+        headers = {"Origin": "http://127.0.0.1:8765", "Content-Type": "application/json",
+                   "X-Odin-Request": "chat"}
+
+        def control(body, overrides=None):
+            status, payload = self.request("POST", "/api/readiness", json.dumps(body),
+                                           {**headers, **(overrides or {})})
+            return status, json.loads(payload)
+
+        self.assertEqual(control({"action": "status"})[0], 503)
+        with tempfile.TemporaryDirectory() as root:
+            directory = Path(root) / "owned-test-slot"
+            slot = ReadinessSlot(directory)
+            probe_started, release = threading.Event(), threading.Event()
+            original = Itinerary._probe
+
+            def blocked(itinerary, step, receipts):
+                if step == "runtime":
+                    probe_started.set()
+                    if not release.wait(5):
+                        raise RuntimeError("fixture did not release")
+                return original(itinerary, step, receipts)
+
+            with patch.object(self.http, "readiness", slot, create=True), patch.object(Itinerary, "_probe", blocked):
+                for override in ({"Cookie": ""}, {"Cookie": "odin_session=é"},
+                                 {"Origin": "http://evil.invalid"}, {"Host": "untrusted.invalid"},
+                                 {"X-Odin-Request": ""}):
+                    self.assertEqual(control({"action": "start", "job_id": None}, override)[0], 403)
+                self.assertEqual(self.request("GET", "/api/readiness")[0], 404)
+                for bad in ({"action": "dispatch", "job_id": None}, {"action": "status", "path": "elsewhere"},
+                            {"action": "start", "job_id": "b" * 31}, {"action": ["status"]}):
+                    self.assertEqual(control(bad)[0], 400)
+                self.assertEqual(control({"action": "status"})[1]["state"], "idle")
+                self.assertFalse(directory.exists())
+                try:
+                    status, started = control({"action": "start", "job_id": None})
+                    self.assertEqual(status, 200)
+                    job = started["job_id"]
+                    self.assertTrue(probe_started.wait(timeout=3))
+                    self.assertEqual(control({"action": "start", "job_id": None})[0], 409)
+                    self.assertEqual(control({"action": "pause", "job_id": "9" * 32})[0], 409)
+                    self.assertEqual(control({"action": "status"})[1]["state"], "step_claimed")
+                    self.assertEqual(control({"action": "pause", "job_id": job})[1]["state"], "pause_pending")
+                finally:
+                    worker = slot.worker
+                    release.set()
+                    if worker is not None:
+                        worker.join(timeout=4)
+                paused = control({"action": "status"})[1]
+                self.assertEqual((paused["job_id"], paused["state"], len(paused["receipts"])), (job, "paused", 1))
+                with patch.object(self.http, "readiness", ReadinessSlot(directory)):
+                    self.assertEqual(control({"action": "status"})[1]["receipts"], paused["receipts"])
+                self.assertEqual(control({"action": "resume", "job_id": job})[0], 200)
+                worker = slot.worker
+                if worker is not None:
+                    worker.join(timeout=4)
+                final = control({"action": "status"})[1]
+                self.assertEqual(final["state"], "complete")
+                self.assertEqual([r["ordinal"] for r in final["receipts"]], [0, 1, 2])
+                self.assertFalse(final["inference_used"])
+                self.assertEqual(control({"action": "start", "job_id": job})[0], 409)
+
+    def test_chat_history_auth_bounds_and_isolation(self):
+        headers = {"Origin": "http://127.0.0.1:8765", "Content-Type": "application/json",
+                   "X-Odin-Request": "chat"}
+
+        def read(body, overrides=None):
+            return self.request("POST", "/api/chat-history", json.dumps(body),
+                                {**headers, **(overrides or {})})
+
+        with tempfile.TemporaryDirectory() as directory:
+            store = ConversationStore(Path(directory) / "history.db")
+            first = store.create()
+            store.append_turn(first, "a" * 90, "first answer")
+            other = store.create()
+            store.append_turn(other, "private other chat", "private other answer")
+            store.create()  # An interrupted write must not create a picker entry.
+            for i in range(54):
+                store.append_turn(first, f"question {i}", f"answer {i}")
+            with patch.object(self.http, "conversations", store, create=True), patch.object(
+                server, "ask_ai", side_effect=AssertionError("history must not call a model")
+            ):
+                for override in ({"Cookie": ""}, {"Origin": "http://evil.invalid"},
+                                 {"X-Odin-Request": ""}, {"Host": "evil.invalid"}):
+                    self.assertEqual(read({}, override)[0], 403)
+                self.assertEqual(self.request("GET", "/api/chat-history")[0], 404)
+                self.assertEqual(read({"conversation_id": ".."})[0], 400)
+                self.assertEqual(read({"conversation_id": "0" * 32})[0], 404)
+                self.assertEqual(read({"limit": 10000})[0], 400)
+                status, content = read({})
+                self.assertEqual(status, 200)
+                self.assertEqual(json.loads(content), {"conversations": [
+                    {"id": other, "title": "private other chat"}, {"id": first, "title": "a" * 72},
+                ]})
+                status, content = read({"conversation_id": first})
+                self.assertEqual(status, 200)
+                self.assertEqual(read({"conversation_id": first})[1], content)
+                data = json.loads(content)
+                self.assertTrue(data["has_older"])
+                self.assertEqual(len(data["messages"]), 100)
+                self.assertEqual(data["messages"][0], {"role": "user", "content": "question 4"})
+                self.assertEqual(data["messages"][-1], {"role": "assistant", "content": "answer 53"})
+                self.assertNotIn("private other", content.decode())
+                self.assertEqual(len(store.get_messages(first)), 110)
+                status, content = read({"conversation_id": other})
+                self.assertEqual(status, 200)
+                self.assertFalse(json.loads(content)["has_older"])
+                self.assertEqual(len(json.loads(content)["messages"]), 2)
 
     def test_interface_updated(self):
         html = (server.ROOT / "index.html").read_text()
@@ -338,6 +457,30 @@ class Stage55Tests(unittest.TestCase):
             "self.connection.settimeout(15)",
             (server.ROOT / "server.py").read_text(),
         )
+
+
+    def test_runpy_resolves_conversation_store_from_active_release(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            overlay = root / "release" / "stage5"
+            overlay.mkdir(parents=True)
+            fallback = root / "older" / "stage5"
+            fallback.mkdir(parents=True)
+            (overlay / "server.py").write_bytes((server.ROOT / "server.py").read_bytes())
+            for path in (overlay, fallback):
+                (path / "conversation_store.py").write_text("# marker\\n", encoding="utf-8")
+            code = (
+                "import importlib.util, runpy, sys; "
+                "sys.path.insert(0, sys.argv[1]); "
+                "runpy.run_path(sys.argv[2], run_name='overlay_probe'); "
+                "print(importlib.util.find_spec('conversation_store').origin)"
+            )
+            actual = subprocess.check_output(
+                [sys.executable, "-I", "-B", "-c", code, str(fallback), str(overlay / "server.py")],
+                text=True,
+                timeout=10,
+            ).strip()
+            self.assertEqual(Path(actual).resolve(), (overlay / "conversation_store.py").resolve())
 
 
 if __name__ == "__main__":

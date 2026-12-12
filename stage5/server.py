@@ -14,10 +14,19 @@ from subprocess import TimeoutExpired
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT.parent))
+# The Windows launcher executes this file with runpy from a release overlay.
+sys.path.insert(1, str(ROOT))
 WORKSPACE = Path.home() / "odin-workspace"
 HOST = "127.0.0.1"
 PORT = 8765
 MAX_INPUT = 4000
+MAX_HISTORY_MESSAGES = 100
+MAX_RECENT_CONVERSATIONS = 30
+
+def valid_conversation_id(value):
+    return (isinstance(value, str) and len(value) == 32
+            and all(char in "0123456789abcdef" for char in value))
+
 
 def disconnect_status():
     path = WORKSPACE / "state/odin-relay/relay-journal.sqlite3"
@@ -98,6 +107,7 @@ class Handler(BaseHTTPRequestHandler):
                          "default-src 'self'; "
                          "style-src 'self'; "
                          "script-src 'self'; "
+                         "media-src 'self' blob:; "
                          "object-src 'none'; "
                          "base-uri 'none'; frame-ancestors 'none'")
         self.end_headers()
@@ -133,7 +143,7 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/local-tools.js":
             self.send_body(200, (ROOT.parent / "mobile/local-tools.js").read_bytes(),
                            "text/javascript; charset=utf-8")
-        elif path in {"/app.js", "/device-controls.js"}:
+        elif path in {"/app.js", "/device-controls.js", "/heart-voice.js", "/readiness.js"}:
             self.send_body(
                 200, (ROOT / path[1:]).read_bytes(),
                 "text/javascript; charset=utf-8"
@@ -150,7 +160,8 @@ class Handler(BaseHTTPRequestHandler):
                 "provider": ai["provider"],
                 "ai_configured": ai["ready"],
                 "ai_reason": ai["reason"],
-                "worker_connected": False
+                "worker_connected": False,
+                "readiness_enabled": getattr(self.server, "readiness", None) is not None
             })
         elif path in {"/api/practice", "/api/practice-followup"}:
             from scripts.odin_practice import notebook
@@ -203,10 +214,11 @@ class Handler(BaseHTTPRequestHandler):
             if separator and name == "odin_session":
                 supplied = value
                 break
-        if not token or not hmac.compare_digest(supplied, token):
+        if not token or not supplied.isascii() or not hmac.compare_digest(supplied, token):
             self.json_body(403, {"error": "Session authentication required"})
             return
-        if urlsplit(self.path).path not in {"/api/chat", "/api/ui-edits"}:
+        path = urlsplit(self.path).path
+        if path not in {"/api/chat", "/api/ui-edits", "/api/chat-history", "/api/read-aloud", "/api/readiness"}:
             self.json_body(404, {"error": "Not found"})
             return
         if self.headers.get("Content-Type") != "application/json":
@@ -221,7 +233,23 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             data = json.loads(self.rfile.read(length))
-            if urlsplit(self.path).path == "/api/ui-edits":
+            if path == "/api/readiness":
+                self.send_readiness(data)
+                return
+            if path == "/api/read-aloud":
+                from local_voice import VoiceUnavailable, synthesize, validate_text
+                text = validate_text(data)
+                try:
+                    audio = synthesize(text)
+                except VoiceUnavailable as exc:
+                    self.json_body(503, {"error": str(exc)})
+                else:
+                    self.send_body(200, audio, "audio/wav")
+                return
+            if path == "/api/chat-history":
+                self.send_history(data)
+                return
+            if path == "/api/ui-edits":
                 from scripts.odin_ui_edits import approve
                 if not isinstance(data, dict) or set(data) != {"settings", "version"}:
                     raise ValueError("Invalid edit")
@@ -255,11 +283,7 @@ class Handler(BaseHTTPRequestHandler):
             self.json_body(409, {"error": "Model selection changed. Refresh before sending."})
             return
         conversation_id = data.get("conversation_id")
-        if conversation_id is not None and (
-            not isinstance(conversation_id, str)
-            or len(conversation_id) != 32
-            or any(char not in "0123456789abcdef" for char in conversation_id)
-        ):
+        if conversation_id is not None and not valid_conversation_id(conversation_id):
             self.json_body(400, {"error": "Invalid conversation ID"})
             return
         if os.environ.get("ODIN_STAGE5_ENABLE_AI") != "1":
@@ -334,6 +358,54 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             lock.release()
 
+    def send_readiness(self, data):
+        slot = getattr(self.server, "readiness", None)
+        if slot is None:
+            self.json_body(503, {"error": "Readiness is disabled", "state": "unavailable"})
+            return
+        from readiness_control import ReadinessConflict
+        action = data.get("action") if isinstance(data, dict) else None
+        valid = (
+            action == "status" and set(data) == {"action"}
+            or isinstance(action, str) and action in {"start", "pause", "resume"}
+            and set(data) == {"action", "job_id"}
+            and (valid_conversation_id(data["job_id"]) or (action == "start" and data["job_id"] is None))
+        )
+        if not valid:
+            self.json_body(400, {"error": "Invalid readiness request", "state": "unavailable"})
+            return
+        try:
+            result = slot.request(action, data.get("job_id"))
+        except ReadinessConflict as err:
+            self.json_body(409, {"error": str(err), "state": "unavailable"})
+        except (OSError, RuntimeError, KeyError, ValueError, TypeError, OverflowError, sqlite3.Error):
+            self.json_body(503, {"error": "Readiness journal unavailable", "state": "unavailable"})
+        else:
+            self.json_body(200, result)
+
+    def send_history(self, data):
+        if (not isinstance(data, dict) or set(data) - {"conversation_id"}
+                or ("conversation_id" in data and not valid_conversation_id(data["conversation_id"]))):
+            self.json_body(400, {"error": "Invalid chat history request"})
+            return
+        store = getattr(self.server, "conversations", None)
+        if store is None:
+            self.json_body(503, {"error": "Chat history unavailable"})
+            return
+        try:
+            if "conversation_id" not in data:
+                self.json_body(200, {"conversations": store.recent(MAX_RECENT_CONVERSATIONS)})
+                return
+            conversation_id = data["conversation_id"]
+            if not store.exists(conversation_id):
+                self.json_body(404, {"error": "Conversation not found"})
+                return
+            messages = store.get_messages(conversation_id, MAX_HISTORY_MESSAGES + 1)
+            self.json_body(200, {"messages": messages[-MAX_HISTORY_MESSAGES:],
+                                 "has_older": len(messages) > MAX_HISTORY_MESSAGES})
+        except (sqlite3.Error, OSError):
+            self.json_body(503, {"error": "Chat history unavailable"})
+
     def log_message(self, format, *args):
         pass
 
@@ -349,6 +421,9 @@ def main():
     server.daemon_threads = True
     server.chat_lock = threading.BoundedSemaphore(1)
     server.session_token = secrets.token_urlsafe(32)
+    if os.environ.get("ODIN_STAGE5_READINESS") == "1":
+        from readiness_control import ReadinessSlot
+        server.readiness = ReadinessSlot(Path.home() / ".odin-workstation-readiness")
     print(f"ODIN STAGE 5.5: http://{HOST}:{PORT}", flush=True)
     try:
         server.serve_forever()

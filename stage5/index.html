@@ -7,8 +7,8 @@
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<header><h1>ODIN</h1>
-<small>AI Workstation</small>
+<header class="top-bar"><div class="brand"><h1>Odin</h1><small>Local workstation</small></div>
+<p id="health" class="health" role="status">Checking backend...</p>
 <nav aria-label="Odin menu">
 <a href="#chat">AI Chat</a>
 <a href="#tasks-panel">Tasks</a>
@@ -16,21 +16,50 @@
 <a href="#session">Session</a>
 </nav>
 </header>
-<main>
-<section class="card" id="system">
-<h2>System</h2>
-<details id="deviceControls"><summary>Device buttons</summary>
-<label>Shortcut <select id="buttonAction"><option value="chat">Open chat</option><option value="notebook">Open notebook</option><option value="editor">Open UI editor</option></select></label>
-<button type="button" id="buttonBind">Assign next press</button><button type="button" id="buttonCancel">Cancel</button>
-<button type="button" id="buttonRemove">Remove assignment</button>
-<p id="buttonStatus" role="status"></p><ul id="buttonList"></ul></details>
-<details id="disconnectTest"><summary>Wi-Fi disconnect test</summary>
-<p id="disconnectStatus">Waiting for test status…</p></details><p id="health">Checking backend...</p>
-<button id="reconnect">Check connection</button>
+<main class="workspace">
+<aside class="session-sidebar" aria-label="Conversation">
+ <div class="sidebar-title">Workspace</div>
+ <button id="newChat" type="button" class="new-chat">+ New chat</button>
+ <div class="saved-chat">
+  <label for="savedChats">Recent chats</label>
+  <select id="savedChats" disabled><option value="">Current conversation</option></select>
+ </div>
+ <p id="historyStatus" class="muted" role="status"></p>
+ <section class="card" id="session">
+<h2>Session</h2>
+<p class="muted">Completed turns are saved on Odin. Refresh this tab to continue the same conversation. Choose a recent chat to reopen it, or New chat to start another.</p>
 </section>
-<section class="card" id="chat">
-<h2 data-odin-chat-heading>AI Chat</h2>
-<textarea id="message" maxlength="4000" placeholder="Ask Odin..."></textarea>
+</aside>
+<section class="chat" id="chat" aria-label="Odin conversation">
+ <div class="chat-thread" id="chatThread">
+  <div class="chat-heading"><h2 data-odin-chat-heading>AI Chat</h2><p class="muted">Your local assistant</p></div>
+  <div id="historyMessages"></div>
+  <div id="sentMessage" class="user-message" hidden></div>
+  <pre id="answer" aria-live="polite"></pre>
+  <div class="reply-actions" id="latestReplyActions" hidden>
+   <button type="button" data-reply-action="copy" aria-label="Copy response">Copy</button>
+   <button type="button" data-reply-action="read" aria-label="Read response with Heart" aria-pressed="false">Read aloud</button>
+   <span role="status" class="reply-status"></span>
+  </div>
+ </div>
+ <div class="compose-area">
+  <div class="composer">
+   <label class="visually-hidden" for="message">Message Odin</label>
+   <textarea id="message" maxlength="4000" placeholder="Message Odin" rows="2"></textarea>
+   <button id="dictateLocal" class="composer-mic" type="button" aria-label="Dictate locally" aria-pressed="false" title="Dictate locally">
+    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M9 6a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0V6zm-3 5v1a6 6 0 0 0 12 0v-1m-6 7v3m-3 0h6"/></svg>
+   </button>
+   <button id="send" type="button" disabled>Send</button>
+  </div>
+  <p id="dictationStatus" class="dictation-status muted" role="status"></p>
+  <p class="composer-hint muted">Enter to send · Shift+Enter for a new line</p>
+  <details id="localTools" data-question="message" data-answer="answer"><summary>Voice and webpage excerpts</summary>
+ <button type="button" id="readLocal">Read aloud with browser voice</button>
+ <button type="button" id="stopVoice">Stop voice</button>
+ <p id="localToolsStatus" role="status"></p>
+ <p>Save this link as a bookmark. Open a page, select text and activate the bookmark to copy an excerpt for Odin. You can also copy selected text directly.</p>
+ <a id="clipBookmark">Clip for Odin</a></details>
+  
 <div id="localOptions" hidden>
 <details><summary>Look up Odin code</summary>
 <label>Python function <input id="symbol" maxlength="80" placeholder="local_settings"></label>
@@ -47,20 +76,36 @@
 <button id="forgetNote" type="button">Forget note</button>
 <p id="noteStatus" role="status"></p>
 </details></div>
-<button id="send" disabled>Send</button>
-<button id="newChat">New chat</button>
-<p id="chatStatus" class="muted">Checking AI availability...</p>
-<pre id="answer"></pre>
-<details id="localTools" data-question="message" data-answer="answer"><summary>Voice and webpage excerpts</summary>
- <button type="button" id="dictateLocal">Dictate locally</button>
- <button type="button" id="readLocal">Read reply aloud</button>
- <button type="button" id="stopVoice">Stop voice</button>
- <p id="localToolsStatus" role="status"></p>
- <p>Save this link as a bookmark. Open a page, select text and activate the bookmark to copy an excerpt for Odin. You can also copy selected text directly.</p>
- <a id="clipBookmark">Clip for Odin</a></details>
+
+ </div>
 </section>
-<section class="card" id="tasks-panel">
-<h2>Task Dashboard</h2>
+<aside class="activity-sidebar" aria-label="Activity">
+ <div class="sidebar-title">Activity</div>
+ <section class="card activity-status"><h2>Chat status</h2><p id="chatStatus" role="status">Checking AI availability...</p></section>
+ <section class="card" id="tasks-panel">
+<h2>Task queue</h2>
+<p id="tasksStatus" class="muted task-status" role="status">Loading task counts…</p>
+<div id="tasks" class="task-queue" hidden>
+ <div class="task-active-grid">
+  <dl class="task-stat"><dt>Pending</dt><dd id="taskPending">0</dd></dl>
+  <dl class="task-stat"><dt>Running</dt><dd id="taskRunning">0</dd></dl>
+ </div>
+ <div class="task-secondary-grid" id="taskSecondary" hidden>
+  <section id="taskAttention" class="task-group task-attention" aria-labelledby="taskAttentionLabel" hidden>
+   <h3 id="taskAttentionLabel">Needs attention</h3>
+   <dl>
+    <div id="taskFailedRow" hidden><dt>Failed</dt><dd id="taskFailed">0</dd></div>
+    <div id="taskUnverifiedRow" hidden><dt>Unverified</dt><dd id="taskUnverified">0</dd></div>
+    <div id="taskOtherRow" hidden><dt>Other</dt><dd id="taskOther">0</dd></div>
+   </dl>
+  </section>
+  <section id="taskProposal" class="task-group" aria-labelledby="taskProposalLabel" hidden>
+   <h3 id="taskProposalLabel">Proposals</h3>
+   <dl><div><dt>Ready</dt><dd id="taskProposalReady">0</dd></div></dl>
+  </section>
+ </div>
+ <dl class="task-finished"><dt>Completed</dt><dd id="taskComplete">0</dd></dl>
+</div>
 <details id="uiEdits"><summary>Edit the web UI offline</summary>
 <label>Chat heading <input id="editHeading" maxlength="48"></label>
 <label>Accent <select id="editAccent"><option value="original">Original</option><option value="teal">Teal</option><option value="gold">Gold</option></select></label>
@@ -71,16 +116,37 @@
 <details id="practicePanel"><summary>Practice notebook</summary>
 <label>Exercises <select id="practiceSeries"><option value="baseline">Baseline</option><option value="followup">Targeted retests</option></select></label>
 <p id="practiceSummary" role="status"></p><ol id="practiceNotes"></ol></details>
-<pre id="tasks">Loading task counts...</pre>
-<p class="muted">Read-only historical and current queue counts.</p>
 </section>
-<section class="card" id="session">
-<h2>Session Status</h2>
-<p class="muted">Completed turns are saved on Odin. Refresh this tab to continue the same conversation. Choose New chat to start another.</p>
+ <section class="card readiness-card" id="readinessCard" aria-labelledby="readinessHeading" hidden>
+  <h2 id="readinessHeading">Odin readiness job</h2>
+  <p class="muted">Three local checks. No model or cloud calls.</p>
+  <p id="readinessStatus" role="status">Checking readiness history…</p>
+  <p id="readinessDetail" class="muted"></p>
+  <ol id="readinessReceipts" class="readiness-receipts"></ol>
+  <div class="readiness-actions">
+   <button type="button" id="readinessStart" disabled>Start</button>
+   <button type="button" id="readinessPause" disabled>Pause</button>
+   <button type="button" id="readinessResume" disabled>Resume</button>
+  </div>
+  <button type="button" id="readinessRefresh">Refresh status</button>
+ </section>
+ <section class="card" id="system">
+<h2>Connection</h2>
+<details id="deviceControls"><summary>Device buttons</summary>
+<label>Shortcut <select id="buttonAction"><option value="chat">Open chat</option><option value="notebook">Open notebook</option><option value="editor">Open UI editor</option></select></label>
+<button type="button" id="buttonBind">Assign next press</button><button type="button" id="buttonCancel">Cancel</button>
+<button type="button" id="buttonRemove">Remove assignment</button>
+<p id="buttonStatus" role="status"></p><ul id="buttonList"></ul></details>
+<details id="disconnectTest"><summary>Wi-Fi disconnect test</summary>
+<p id="disconnectStatus">Waiting for test status…</p></details>
+<button id="reconnect">Check connection</button>
 </section>
+</aside>
 </main>
+<script src="/readiness.js" defer></script>
 <script src="/app.js" defer></script>
 <script src="/local-tools.js" defer></script>
+<script src="/heart-voice.js" defer></script>
 <script src="/ui-settings.js" defer></script>
 <script src="/device-controls.js" defer></script>
 </body>
