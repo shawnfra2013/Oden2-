@@ -117,6 +117,19 @@
 <label>Exercises <select id="practiceSeries"><option value="baseline">Baseline</option><option value="followup">Targeted retests</option></select></label>
 <p id="practiceSummary" role="status"></p><ol id="practiceNotes"></ol></details>
 </section>
+ <section class="card readiness-card" id="readinessCard" aria-labelledby="readinessHeading" hidden>
+  <h2 id="readinessHeading">Odin readiness job</h2>
+  <p class="muted">Three local checks. No model or cloud calls.</p>
+  <p id="readinessStatus" role="status">Checking readiness history…</p>
+  <p id="readinessDetail" class="muted"></p>
+  <ol id="readinessReceipts" class="readiness-receipts"></ol>
+  <div class="readiness-actions">
+   <button type="button" id="readinessStart" disabled>Start</button>
+   <button type="button" id="readinessPause" disabled>Pause</button>
+   <button type="button" id="readinessResume" disabled>Resume</button>
+  </div>
+  <button type="button" id="readinessRefresh">Refresh status</button>
+ </section>
  <section class="card" id="system">
 <h2>Connection</h2>
 <details id="deviceControls"><summary>Device buttons</summary>
@@ -130,6 +143,7 @@
 </section>
 </aside>
 </main>
+<script src="/readiness.js" defer></script>
 <script src="/app.js" defer></script>
 <script src="/local-tools.js" defer></script>
 <script src="/heart-voice.js" defer></script>

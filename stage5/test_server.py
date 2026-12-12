@@ -51,6 +51,71 @@ class Stage55Tests(unittest.TestCase):
         connection.close()
         return status, content
 
+    def test_readiness_auth_status_lifecycle_and_stale_request(self):
+        from readiness_control import ReadinessSlot
+        from scripts.odin_itinerary import Itinerary
+
+        headers = {"Origin": "http://127.0.0.1:8765", "Content-Type": "application/json",
+                   "X-Odin-Request": "chat"}
+
+        def control(body, overrides=None):
+            status, payload = self.request("POST", "/api/readiness", json.dumps(body),
+                                           {**headers, **(overrides or {})})
+            return status, json.loads(payload)
+
+        self.assertEqual(control({"action": "status"})[0], 503)
+        with tempfile.TemporaryDirectory() as root:
+            directory = Path(root) / "owned-test-slot"
+            slot = ReadinessSlot(directory)
+            probe_started, release = threading.Event(), threading.Event()
+            original = Itinerary._probe
+
+            def blocked(itinerary, step, receipts):
+                if step == "runtime":
+                    probe_started.set()
+                    if not release.wait(5):
+                        raise RuntimeError("fixture did not release")
+                return original(itinerary, step, receipts)
+
+            with patch.object(self.http, "readiness", slot, create=True), patch.object(Itinerary, "_probe", blocked):
+                for override in ({"Cookie": ""}, {"Cookie": "odin_session=é"},
+                                 {"Origin": "http://evil.invalid"}, {"Host": "untrusted.invalid"},
+                                 {"X-Odin-Request": ""}):
+                    self.assertEqual(control({"action": "start", "job_id": None}, override)[0], 403)
+                self.assertEqual(self.request("GET", "/api/readiness")[0], 404)
+                for bad in ({"action": "dispatch", "job_id": None}, {"action": "status", "path": "elsewhere"},
+                            {"action": "start", "job_id": "b" * 31}, {"action": ["status"]}):
+                    self.assertEqual(control(bad)[0], 400)
+                self.assertEqual(control({"action": "status"})[1]["state"], "idle")
+                self.assertFalse(directory.exists())
+                try:
+                    status, started = control({"action": "start", "job_id": None})
+                    self.assertEqual(status, 200)
+                    job = started["job_id"]
+                    self.assertTrue(probe_started.wait(timeout=3))
+                    self.assertEqual(control({"action": "start", "job_id": None})[0], 409)
+                    self.assertEqual(control({"action": "pause", "job_id": "9" * 32})[0], 409)
+                    self.assertEqual(control({"action": "status"})[1]["state"], "step_claimed")
+                    self.assertEqual(control({"action": "pause", "job_id": job})[1]["state"], "pause_pending")
+                finally:
+                    worker = slot.worker
+                    release.set()
+                    if worker is not None:
+                        worker.join(timeout=4)
+                paused = control({"action": "status"})[1]
+                self.assertEqual((paused["job_id"], paused["state"], len(paused["receipts"])), (job, "paused", 1))
+                with patch.object(self.http, "readiness", ReadinessSlot(directory)):
+                    self.assertEqual(control({"action": "status"})[1]["receipts"], paused["receipts"])
+                self.assertEqual(control({"action": "resume", "job_id": job})[0], 200)
+                worker = slot.worker
+                if worker is not None:
+                    worker.join(timeout=4)
+                final = control({"action": "status"})[1]
+                self.assertEqual(final["state"], "complete")
+                self.assertEqual([r["ordinal"] for r in final["receipts"]], [0, 1, 2])
+                self.assertFalse(final["inference_used"])
+                self.assertEqual(control({"action": "start", "job_id": job})[0], 409)
+
     def test_chat_history_auth_bounds_and_isolation(self):
         headers = {"Origin": "http://127.0.0.1:8765", "Content-Type": "application/json",
                    "X-Odin-Request": "chat"}

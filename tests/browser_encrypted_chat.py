@@ -9,6 +9,7 @@ import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, SimpleHTTPRequestHandler, ThreadingHTTPServer
 from playwright.sync_api import expect, sync_playwright
+from unittest.mock import patch
 root = pathlib.Path.cwd()
 sys.path[:0] = [str(root), str(root / 'stage5')]
 from scripts import odin_encrypted_chat as crypto  # noqa: E402
@@ -344,6 +345,63 @@ with sync_playwright() as w:
     page.fill("#symbol", "../state")
     page.click("#lookup")
     page.locator("#sourceStatus").filter(has_text="400").wait_for()
+    # The real private job card is off until the trusted server enables the slot.
+    page.reload()
+    expect(page.locator("#readinessCard")).to_be_hidden()
+    from readiness_control import ReadinessSlot
+    from scripts.odin_itinerary import Itinerary
+    stage.readiness = ReadinessSlot(pathlib.Path(t.name) / "fixture-readiness-slot")
+    started_probe, release = threading.Event(), threading.Event()
+    real_probe = Itinerary._probe
+
+    def browser_probe(itinerary, step, receipts):
+        if step == "runtime":
+            started_probe.set()
+            if not release.wait(10):
+                raise RuntimeError("readiness pause fixture timed out")
+        return real_probe(itinerary, step, receipts)
+
+    readiness_status = page.locator("#readinessStatus")
+    with patch.object(Itinerary, "_probe", browser_probe):
+        try:
+            page.reload()
+            expect(readiness_status).to_have_text("Ready to start")
+            with page.expect_response(lambda r: "/api/readiness" in r.url and r.request.post_data_json == {
+                "action": "start", "job_id": None
+            }) as started:
+                page.locator("#readinessStart").click()
+            job_id = started.value.json()["job_id"]
+            assert started_probe.wait(timeout=4)
+            expect(page.locator("#readinessPause")).to_be_enabled()
+            page.locator("#readinessPause").click()
+            expect(readiness_status).to_contain_text("Pausing after the current check")
+        finally:
+            release.set()
+        expect(readiness_status).to_have_text("Paused · 1 of 3 recorded", timeout=8000)
+    expect(page.locator("#readinessReceipts li")).to_have_count(1)
+    page.reload()
+    expect(readiness_status).to_have_text("Paused · 1 of 3 recorded")
+    expect(page.locator("#readinessResume")).to_be_enabled()
+    paused_run = stage.readiness.request("status")
+    assert paused_run["job_id"] == job_id and paused_run["receipts"][0]["step"] == "runtime"
+    page.locator("#readinessResume").click()
+    expect(readiness_status).to_have_text("Checks complete · 3 of 3 recorded", timeout=8000)
+    expect(page.locator("#readinessReceipts li")).to_have_count(3)
+    page.reload()
+    expect(readiness_status).to_have_text("Checks complete · 3 of 3 recorded")
+    state = stage.readiness.request("status")
+    assert state["job_id"] == job_id and [r["ordinal"] for r in state["receipts"]] == [0, 1, 2]
+    page.route("**/api/readiness", lambda route: route.fulfill(status=503, json={"state": "unavailable"}))
+    page.locator("#readinessRefresh").click()
+    expect(readiness_status).to_have_text("Readiness status unavailable.")
+    expect(page.locator("#readinessReceipts li")).to_have_count(0)
+    page.unroute("**/api/readiness")
+    page.locator("#readinessRefresh").click()
+    expect(readiness_status).to_have_text("Checks complete · 3 of 3 recorded")
+    page.set_viewport_size({"width": 390, "height": 800})
+    assert page.evaluate("document.documentElement.scrollWidth === window.innerWidth")
+    page.set_viewport_size({"width": 1280, "height": 720})
+    print("PASS readiness card Start/Pause/Resume, durable reload, ordered receipts, disabled and unavailable states.")
     os.environ["ODIN_STAGE5_PROVIDER"] = "groq"
     status = page.evaluate("""async()=> (await fetch('/api/chat',{method:'POST',
       headers:{'Content-Type':'application/json','X-Odin-Request':'chat'},
