@@ -8,7 +8,7 @@ import sys
 import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, SimpleHTTPRequestHandler, ThreadingHTTPServer
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 root = pathlib.Path.cwd()
 sys.path[:0] = [str(root), str(root / 'stage5')]
 from scripts import odin_encrypted_chat as crypto  # noqa: E402
@@ -130,12 +130,46 @@ with sync_playwright() as w:
     server.PORT = stage.server_port
     stage.session_token = secrets.token_urlsafe(32)
     stage.chat_lock = threading.BoundedSemaphore(1)
+    from conversation_store import ConversationStore
+    stage.conversations = ConversationStore(pathlib.Path(t.name) / "fixture-workstation.db")
     threading.Thread(target=stage.serve_forever, daemon=True).start()
     from scripts.odin_note_check import check
     proposal = check("1" * 32, coding=True, port=server.PORT)
     assert proposal["http_status"] == 200 and proposal["match"] and proposal["review"] == "pending"
     page.unroute("**/api/**")
+    task_fixture = {"pending": 3, "running": 1, "failed": 2, "unverified": 1,
+                    "proposal_ready": 4, "other": 0, "complete": 8}
+
+    def fixture_tasks(route):
+        if task_fixture is None:
+            route.fulfill(status=503, json={"error": "synthetic failure"})
+        else:
+            route.fulfill(json={"counts": task_fixture})
+
+    page.route("**/api/tasks", fixture_tasks)
     page.goto(f"http://127.0.0.1:{server.PORT}")
+    expect(page.locator("#taskPending")).to_have_text("3")
+    expect(page.locator("#taskRunning")).to_have_text("1")
+    expect(page.locator("#taskFailed")).to_have_text("2")
+    expect(page.locator("#taskUnverified")).to_have_text("1")
+    expect(page.locator("#taskProposalReady")).to_have_text("4")
+    expect(page.locator("#taskComplete")).to_have_text("8")
+    expect(page.locator("#taskOtherRow")).to_be_hidden()
+    assert page.locator("#tasks button").count() == 0
+    assert page.locator("#taskPending").bounding_box()["y"] < page.locator("#taskComplete").bounding_box()["y"]
+    assert page.locator("#taskAttention").bounding_box()["x"] < page.locator("#taskProposal").bounding_box()["x"]
+    for key in task_fixture:
+        task_fixture[key] = 0
+    page.locator("#reconnect").click()
+    expect(page.locator("#taskPending")).to_have_text("0")
+    expect(page.locator("#taskRunning")).to_have_text("0")
+    expect(page.locator("#taskSecondary")).to_be_hidden()
+    task_fixture = None
+    page.locator("#reconnect").click()
+    expect(page.locator("#tasksStatus")).to_have_text("Task counts unavailable.")
+    expect(page.locator("#tasks")).to_be_hidden()
+    page.unroute("**/api/tasks")
+    page.locator("#reconnect").click()
     page.locator("summary", has_text="Device buttons").click()
     page.select_option("#buttonAction", "editor")
     page.click("#buttonBind")
@@ -180,11 +214,90 @@ with sync_playwright() as w:
     assert page.input_value("#note") == "Sample fact" and not page.is_checked("#useNote")
     page.check("#useNote")
     page.check("#quick")
+    page.fill("#message", "line one")
+    page.locator("#message").press("End")
+    page.locator("#message").press("Shift+Enter")
+    page.keyboard.type("line two")
+    assert page.input_value("#message") == "line one\nline two"
+    page.locator("#message").press("Enter")
+    expect(page.locator("#answer")).to_have_text("LINE ONE\nLINE TWO")
+    assert page.locator("#answer").text_content() == "LINE ONE\nLINE TWO"
+    assert page.locator("#sentMessage").text_content() == "line one\nline two"
+
+    assert page.locator(".composer #dictateLocal").count() == 1
+    assert page.locator("#latestReplyActions").is_visible()
+    assert page.locator("#latestReplyActions").evaluate("(row) => row.previousElementSibling.id") == "answer"
+    page.evaluate("""() => {
+      Object.defineProperty(navigator.clipboard, 'writeText', {configurable:true,
+        value: async text => {window.odinCopyFixture=text;}});
+      class FixtureSpeech {
+        static available(options) {
+          window.odinSpeechLocal=options.processLocally;
+          return Promise.resolve("available");
+        }
+        start() {window.odinSpeechInstance=this;}
+        stop() {this.onresult({results: [[{transcript:"dictation stays a draft"}]]});}
+        abort() {}
+      }
+      FixtureSpeech.prototype.processLocally=false;
+      window.SpeechRecognition=FixtureSpeech;
+    }""")
+    page.locator("#latestReplyActions").get_by_role("button", name="Copy response").click()
+    expect(page.locator("#latestReplyActions .reply-status")).to_have_text("Copied.")
+    assert page.evaluate("window.odinCopyFixture") == "LINE ONE\nLINE TWO"
+    page.route("**/api/read-aloud", lambda route: route.fulfill(
+        status=503, json={"error":"Voice test unavailable"}))
+    page.locator("#latestReplyActions").get_by_role("button", name="Read response with Heart").click()
+    expect(page.locator("#latestReplyActions .reply-status")).to_have_text("Voice test unavailable")
+    expect(page.locator("#latestReplyActions").get_by_role("button", name="Read response with Heart")).to_have_attribute("aria-pressed", "false")
+    page.unroute("**/api/read-aloud")
+    page.locator("#dictateLocal").click()
+    expect(page.locator("#dictationStatus")).to_have_text("Listening on this device…")
+    assert page.evaluate("window.odinSpeechLocal && window.odinSpeechInstance.processLocally")
+    page.locator("#dictateLocal").click()
+    expect(page.locator("#message")).to_have_value("dictation stays a draft")
+    expect(page.locator("#dictationStatus")).to_have_text("Added to draft. Review before sending.")
+    expect(page.locator("#answer")).to_have_text("LINE ONE\nLINE TWO")
+    page.locator("#message").fill("")
+
+    assert page.input_value("#message") == ""
+    assert page.locator("aside.activity-sidebar").is_visible()
+    assert page.locator("#chatStatus").get_attribute("role") == "status"
+    assert page.evaluate("document.documentElement.scrollWidth === window.innerWidth")
+    page.set_viewport_size({"width": 390, "height": 800})
+    assert page.evaluate("document.documentElement.scrollWidth === window.innerWidth")
+    page.set_viewport_size({"width": 1280, "height": 720})
     page.fill("#message", "use project note")
-    page.click("#send")
+    page.locator("#message").press("Enter")
     page.locator('#answer').filter(has_text='USE PROJECT NOTE').wait_for()
+    stored_chat = page.evaluate("sessionStorage.getItem('odin-stage5-conversation')")
+    counts_before_reload = len(stage.conversations.get_messages(stored_chat))
+    assert counts_before_reload == 4
     page.click("#forgetNote")
     page.reload()
+    page.locator("#historyMessages .user-message").filter(has_text="line one").wait_for()
+    assert page.locator("#historyMessages .assistant-message").all_text_contents() == ["LINE ONE\nLINE TWO"]
+    assert page.locator("#sentMessage").text_content() == "use project note"
+    assert page.locator("#answer").text_content() == "USE PROJECT NOTE"
+    assert len(stage.conversations.get_messages(stored_chat)) == counts_before_reload
+    page.click("#newChat")
+    assert not page.locator("#sentMessage").is_visible()
+    page.fill("#message", "<img src=x onerror=alert(1)>")
+    page.click("#send")
+    page.locator("#answer").filter(has_text="<IMG").wait_for()
+    second_chat = page.evaluate("sessionStorage.getItem('odin-stage5-conversation')")
+    assert second_chat != stored_chat
+    for chat_id in (stored_chat, second_chat):
+        expect(page.locator(f'#savedChats option[value="{chat_id}"]')).to_have_count(1)
+    page.select_option("#savedChats", stored_chat)
+    page.locator("#historyMessages .user-message").filter(has_text="line one").wait_for()
+    assert "<img" not in page.locator("#chatThread").text_content()
+    page.select_option("#savedChats", second_chat)
+    page.locator("#sentMessage").filter(has_text="<img").wait_for()
+    assert page.locator("#chatThread img").count() == 0
+    assert len(stage.conversations.get_messages(second_chat)) == 2
+    assert "line one" not in page.locator("#chatThread").text_content()
+    print("PASS reload, saved chat selection, no duplicate writes, conversation isolation, and plain-text rendering.")
     assert page.input_value("#note") == ""
     page.locator("summary", has_text="Look up Odin code").click()
     page.fill("#symbol", "local_settings")

@@ -58,3 +58,17 @@ class ConversationStore:
                 (conversation_id, limit),
             )
             return [{"role": role, "content": content} for role, content in reversed(rows.fetchall())]
+
+    def recent(self, limit):
+        """Return recent nonempty chats with bounded plain-text titles."""
+        with closing(self._connect()) as connection:
+            rows = connection.execute("""
+                SELECT c.id, substr(m.content, 1, 72)
+                FROM conversations AS c
+                JOIN messages AS m ON m.id = (
+                    SELECT id FROM messages WHERE conversation_id = c.id AND role = 'user'
+                    ORDER BY id LIMIT 1
+                )
+                ORDER BY c.rowid DESC LIMIT ?
+            """, (limit,))
+            return [{"id": conversation_id, "title": title} for conversation_id, title in rows]
