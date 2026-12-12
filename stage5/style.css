@@ -75,3 +75,12 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}
 .task-group dd,.task-finished dd{margin:0;font-variant-numeric:tabular-nums;font-weight:600}
 .task-finished{margin-top:.65rem;padding:.5rem 0 0;border-top:1px solid var(--line)}
 .task-secondary-grid:has(> section[hidden]){grid-template-columns:minmax(0,1fr)}
+
+.reply-actions{display:flex;align-items:center;gap:.38rem;flex-wrap:wrap;margin:-.65rem 0 1rem}
+.reply-actions[hidden]{display:none}
+.reply-actions button{font-size:.78rem;padding:.26rem .52rem;color:var(--muted);background:transparent}
+.reply-actions button[aria-pressed="true"],.composer-mic[aria-pressed="true"]{color:var(--accent);border-color:var(--accent)}
+.reply-status,.dictation-status{font-size:.78rem;color:var(--muted)}
+.reply-status:empty,.dictation-status:empty{display:none}
+.dictation-status{margin:.35rem .15rem}
+.composer-mic{display:grid;place-items:center;flex:none;min-width:2.4rem;min-height:2.4rem;padding:.35rem}

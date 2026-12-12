@@ -69,16 +69,32 @@ function syncComposer(){
  el("send").disabled=sending||historyLoading||!aiReady;
 }
 function paintTurns(turns){
+ document.dispatchEvent(new Event("odin-chat-paint"));
  const older=turns.slice(0,-2).map(turn=>{
   const bubble=document.createElement(turn.role==="user"?"div":"pre");
   bubble.className=turn.role==="user"?"user-message":"assistant-message";
   bubble.textContent=turn.content;
-  return bubble;
+  if(turn.role==="user")return bubble;
+  const reply=document.createElement("div");
+  const actions=el("latestReplyActions").cloneNode(true);
+  actions.removeAttribute("id");
+  actions.hidden=false;
+  for(const button of actions.querySelectorAll("button")){
+   button.setAttribute("aria-pressed","false");
+   if(button.dataset.replyAction==="read"){
+    button.textContent="Read aloud";
+    button.setAttribute("aria-label","Read response with Heart");
+   }else button.removeAttribute("aria-pressed");
+  }
+  actions.querySelector(".reply-status").textContent="";
+  reply.append(bubble,actions);
+  return reply;
  });
  el("historyMessages").replaceChildren(...older);
  el("sentMessage").textContent=turns.at(-2)?.content||"";
  el("sentMessage").hidden=turns.length===0;
  el("answer").textContent=turns.at(-1)?.content||"";
+ el("latestReplyActions").hidden=!el("answer").textContent.trim();
  el("chatThread").scrollTop=el("chatThread").scrollHeight;
 }
 async function readHistory(body){

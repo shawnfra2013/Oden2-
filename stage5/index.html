@@ -36,17 +36,24 @@
   <div id="historyMessages"></div>
   <div id="sentMessage" class="user-message" hidden></div>
   <pre id="answer" aria-live="polite"></pre>
+  <div class="reply-actions" id="latestReplyActions" hidden>
+   <button type="button" data-reply-action="copy" aria-label="Copy response">Copy</button>
+   <button type="button" data-reply-action="read" aria-label="Read response with Heart" aria-pressed="false">Read aloud</button>
+   <span role="status" class="reply-status"></span>
+  </div>
  </div>
  <div class="compose-area">
   <div class="composer">
    <label class="visually-hidden" for="message">Message Odin</label>
    <textarea id="message" maxlength="4000" placeholder="Message Odin" rows="2"></textarea>
+   <button id="dictateLocal" class="composer-mic" type="button" aria-label="Dictate locally" aria-pressed="false" title="Dictate locally">
+    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M9 6a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0V6zm-3 5v1a6 6 0 0 0 12 0v-1m-6 7v3m-3 0h6"/></svg>
+   </button>
    <button id="send" type="button" disabled>Send</button>
   </div>
+  <p id="dictationStatus" class="dictation-status muted" role="status"></p>
   <p class="composer-hint muted">Enter to send · Shift+Enter for a new line</p>
   <details id="localTools" data-question="message" data-answer="answer"><summary>Voice and webpage excerpts</summary>
- <button type="button" id="dictateLocal">Dictate locally</button>
- <button type="button" id="heartRead">Read aloud with Heart</button>
  <button type="button" id="readLocal">Read aloud with browser voice</button>
  <button type="button" id="stopVoice">Stop voice</button>
  <p id="localToolsStatus" role="status"></p>

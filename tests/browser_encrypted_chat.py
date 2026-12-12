@@ -223,6 +223,43 @@ with sync_playwright() as w:
     expect(page.locator("#answer")).to_have_text("LINE ONE\nLINE TWO")
     assert page.locator("#answer").text_content() == "LINE ONE\nLINE TWO"
     assert page.locator("#sentMessage").text_content() == "line one\nline two"
+
+    assert page.locator(".composer #dictateLocal").count() == 1
+    assert page.locator("#latestReplyActions").is_visible()
+    assert page.locator("#latestReplyActions").evaluate("(row) => row.previousElementSibling.id") == "answer"
+    page.evaluate("""() => {
+      Object.defineProperty(navigator.clipboard, 'writeText', {configurable:true,
+        value: async text => {window.odinCopyFixture=text;}});
+      class FixtureSpeech {
+        static available(options) {
+          window.odinSpeechLocal=options.processLocally;
+          return Promise.resolve("available");
+        }
+        start() {window.odinSpeechInstance=this;}
+        stop() {this.onresult({results: [[{transcript:"dictation stays a draft"}]]});}
+        abort() {}
+      }
+      FixtureSpeech.prototype.processLocally=false;
+      window.SpeechRecognition=FixtureSpeech;
+    }""")
+    page.locator("#latestReplyActions").get_by_role("button", name="Copy response").click()
+    expect(page.locator("#latestReplyActions .reply-status")).to_have_text("Copied.")
+    assert page.evaluate("window.odinCopyFixture") == "LINE ONE\nLINE TWO"
+    page.route("**/api/read-aloud", lambda route: route.fulfill(
+        status=503, json={"error":"Voice test unavailable"}))
+    page.locator("#latestReplyActions").get_by_role("button", name="Read response with Heart").click()
+    expect(page.locator("#latestReplyActions .reply-status")).to_have_text("Voice test unavailable")
+    expect(page.locator("#latestReplyActions").get_by_role("button", name="Read response with Heart")).to_have_attribute("aria-pressed", "false")
+    page.unroute("**/api/read-aloud")
+    page.locator("#dictateLocal").click()
+    expect(page.locator("#dictationStatus")).to_have_text("Listening on this device…")
+    assert page.evaluate("window.odinSpeechLocal && window.odinSpeechInstance.processLocally")
+    page.locator("#dictateLocal").click()
+    expect(page.locator("#message")).to_have_value("dictation stays a draft")
+    expect(page.locator("#dictationStatus")).to_have_text("Added to draft. Review before sending.")
+    expect(page.locator("#answer")).to_have_text("LINE ONE\nLINE TWO")
+    page.locator("#message").fill("")
+
     assert page.input_value("#message") == ""
     assert page.locator("aside.activity-sidebar").is_visible()
     assert page.locator("#chatStatus").get_attribute("role") == "status"
