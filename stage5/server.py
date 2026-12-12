@@ -107,6 +107,7 @@ class Handler(BaseHTTPRequestHandler):
                          "default-src 'self'; "
                          "style-src 'self'; "
                          "script-src 'self'; "
+                         "media-src 'self' blob:; "
                          "object-src 'none'; "
                          "base-uri 'none'; frame-ancestors 'none'")
         self.end_headers()
@@ -142,7 +143,7 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/local-tools.js":
             self.send_body(200, (ROOT.parent / "mobile/local-tools.js").read_bytes(),
                            "text/javascript; charset=utf-8")
-        elif path in {"/app.js", "/device-controls.js"}:
+        elif path in {"/app.js", "/device-controls.js", "/heart-voice.js"}:
             self.send_body(
                 200, (ROOT / path[1:]).read_bytes(),
                 "text/javascript; charset=utf-8"
@@ -216,7 +217,7 @@ class Handler(BaseHTTPRequestHandler):
             self.json_body(403, {"error": "Session authentication required"})
             return
         path = urlsplit(self.path).path
-        if path not in {"/api/chat", "/api/ui-edits", "/api/chat-history"}:
+        if path not in {"/api/chat", "/api/ui-edits", "/api/chat-history", "/api/read-aloud"}:
             self.json_body(404, {"error": "Not found"})
             return
         if self.headers.get("Content-Type") != "application/json":
@@ -231,6 +232,16 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             data = json.loads(self.rfile.read(length))
+            if path == "/api/read-aloud":
+                from local_voice import VoiceUnavailable, synthesize, validate_text
+                text = validate_text(data)
+                try:
+                    audio = synthesize(text)
+                except VoiceUnavailable as exc:
+                    self.json_body(503, {"error": str(exc)})
+                else:
+                    self.send_body(200, audio, "audio/wav")
+                return
             if path == "/api/chat-history":
                 self.send_history(data)
                 return
