@@ -187,6 +187,14 @@ with sync_playwright() as w:
     assert page.input_value("#message") == "line one\nline two"
     page.locator("#message").press("Enter")
     page.wait_for_function("document.querySelector('#answer').textContent === 'LINE ONE\\nLINE TWO'")
+    assert page.locator("#sentMessage").text_content() == "line one\nline two"
+    assert page.input_value("#message") == ""
+    assert page.locator("aside.activity-sidebar").is_visible()
+    assert page.locator("#chatStatus").get_attribute("role") == "status"
+    assert page.evaluate("document.documentElement.scrollWidth === window.innerWidth")
+    page.set_viewport_size({"width": 390, "height": 800})
+    assert page.evaluate("document.documentElement.scrollWidth === window.innerWidth")
+    page.set_viewport_size({"width": 1280, "height": 720})
     page.fill("#message", "use project note")
     page.locator("#message").press("Enter")
     page.locator('#answer').filter(has_text='USE PROJECT NOTE').wait_for()
