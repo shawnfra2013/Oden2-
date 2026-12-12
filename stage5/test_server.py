@@ -1,6 +1,13 @@
 import http.client
 import json
+import subprocess
+import sys
 import threading
+import tempfile
+from pathlib import Path
+from unittest.mock import patch
+
+from conversation_store import ConversationStore
 import unittest
 from http.server import HTTPServer
 
@@ -43,6 +50,80 @@ class Stage55Tests(unittest.TestCase):
         content = response.read()
         connection.close()
         return status, content
+
+    def test_chat_history_auth_bounds_and_isolation(self):
+        headers = {"Origin": "http://127.0.0.1:8765", "Content-Type": "application/json",
+                   "X-Odin-Request": "chat"}
+
+        def read(body, overrides=None):
+            return self.request("POST", "/api/chat-history", json.dumps(body),
+                                {**headers, **(overrides or {})})
+
+        with tempfile.TemporaryDirectory() as directory:
+            store = ConversationStore(Path(directory) / "history.db")
+            first = store.create()
+            store.append_turn(first, "a" * 90, "first answer")
+            other = store.create()
+            store.append_turn(other, "private other chat", "private other answer")
+            store.create()  # An interrupted write must not create a picker entry.
+            for i in range(54):
+                store.append_turn(first, f"question {i}", f"answer {i}")
+            with patch.object(self.http, "conversations", store, create=True), patch.object(
+                server, "ask_ai", side_effect=AssertionError("history must not call a model")
+            ):
+                for override in ({"Cookie": ""}, {"Origin": "http://evil.invalid"},
+                                 {"X-Odin-Request": ""}, {"Host": "evil.invalid"}):
+                    self.assertEqual(read({}, override)[0], 403)
+                self.assertEqual(self.request("GET", "/api/chat-history")[0], 404)
+                self.assertEqual(read({"conversation_id": ".."})[0], 400)
+                self.assertEqual(read({"conversation_id": "0" * 32})[0], 404)
+                self.assertEqual(read({"limit": 10000})[0], 400)
+                status, content = read({})
+                self.assertEqual(status, 200)
+                self.assertEqual(json.loads(content), {"conversations": [
+                    {"id": other, "title": "private other chat"}, {"id": first, "title": "a" * 72},
+                ]})
+                status, content = read({"conversation_id": first})
+                self.assertEqual(status, 200)
+                self.assertEqual(read({"conversation_id": first})[1], content)
+                data = json.loads(content)
+                self.assertTrue(data["has_older"])
+                self.assertEqual(len(data["messages"]), 100)
+                self.assertEqual(data["messages"][0], {"role": "user", "content": "question 4"})
+                self.assertEqual(data["messages"][-1], {"role": "assistant", "content": "answer 53"})
+                self.assertNotIn("private other", content.decode())
+                self.assertEqual(len(store.get_messages(first)), 110)
+                status, content = read({"conversation_id": other})
+                self.assertEqual(status, 200)
+                self.assertFalse(json.loads(content)["has_older"])
+                self.assertEqual(len(json.loads(content)["messages"]), 2)
+
+    def test_local_dictation_requires_auth_and_bounds_and_never_sends_chat(self):
+        headers = {"Origin": "http://127.0.0.1:8765", "Content-Type": "application/octet-stream",
+                   "X-Odin-Request": "chat"}
+        pcm = b"\x00\x01" * 1600
+        with patch("server.dictation_config", return_value=None):
+            self.assertEqual(json.loads(self.request("GET", "/api/dictation")[1]), {"ready": False})
+            self.assertEqual(self.request("POST", "/api/dictation", pcm, headers)[0], 503)
+        from local_dictation import DictationError
+        cfg = {"python_executable": Path("/synthetic-python"), "model_dir": Path("/synthetic-model"),
+               "tokens_sha256": "a" * 64}
+        with patch("server.dictation_config", return_value=cfg), patch(
+            "local_dictation.transcribe_pcm16", return_value="fixture"
+        ) as decode, patch("server.ask_ai", side_effect=AssertionError("dictation must not send chat")):
+            self.assertEqual(json.loads(self.request("GET", "/api/dictation")[1]), {"ready": True})
+            for override in ({"Cookie": ""}, {"Origin": "http://foreign.invalid"},
+                             {"Host": "foreign.invalid"}, {"X-Odin-Request": ""}):
+                self.assertEqual(self.request("POST", "/api/dictation", pcm, {**headers, **override})[0], 403)
+            self.assertEqual(self.request("POST", "/api/dictation", pcm, {**headers, "Content-Type": "audio/wav"})[0], 415)
+            self.assertEqual(self.request("POST", "/api/dictation", pcm + b"\x00", headers)[0], 413)
+            self.assertEqual(self.request("POST", "/api/dictation", b"", headers)[0], 413)
+            decode.assert_not_called()
+            status, body = self.request("POST", "/api/dictation", pcm, headers)
+            self.assertEqual((status, json.loads(body)), (200, {"transcript": "fixture"}))
+            decode.assert_called_once_with(pcm, **cfg)
+            decode.side_effect = DictationError("busy")
+            self.assertEqual(self.request("POST", "/api/dictation", pcm, headers)[0], 409)
 
     def test_interface_updated(self):
         html = (server.ROOT / "index.html").read_text()
@@ -338,6 +419,30 @@ class Stage55Tests(unittest.TestCase):
             "self.connection.settimeout(15)",
             (server.ROOT / "server.py").read_text(),
         )
+
+
+    def test_runpy_resolves_conversation_store_from_active_release(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            overlay = root / "release" / "stage5"
+            overlay.mkdir(parents=True)
+            fallback = root / "older" / "stage5"
+            fallback.mkdir(parents=True)
+            (overlay / "server.py").write_bytes((server.ROOT / "server.py").read_bytes())
+            for path in (overlay, fallback):
+                (path / "conversation_store.py").write_text("# marker\\n", encoding="utf-8")
+            code = (
+                "import importlib.util, runpy, sys; "
+                "sys.path.insert(0, sys.argv[1]); "
+                "runpy.run_path(sys.argv[2], run_name='overlay_probe'); "
+                "print(importlib.util.find_spec('conversation_store').origin)"
+            )
+            actual = subprocess.check_output(
+                [sys.executable, "-I", "-B", "-c", code, str(fallback), str(overlay / "server.py")],
+                text=True,
+                timeout=10,
+            ).strip()
+            self.assertEqual(Path(actual).resolve(), (overlay / "conversation_store.py").resolve())
 
 
 if __name__ == "__main__":

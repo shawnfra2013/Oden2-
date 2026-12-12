@@ -14,10 +14,19 @@ from subprocess import TimeoutExpired
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT.parent))
+# The Windows launcher executes this file with runpy from a release overlay.
+sys.path.insert(1, str(ROOT))
 WORKSPACE = Path.home() / "odin-workspace"
 HOST = "127.0.0.1"
 PORT = 8765
 MAX_INPUT = 4000
+MAX_HISTORY_MESSAGES = 100
+MAX_RECENT_CONVERSATIONS = 30
+
+def valid_conversation_id(value):
+    return (isinstance(value, str) and len(value) == 32
+            and all(char in "0123456789abcdef" for char in value))
+
 
 def disconnect_status():
     path = WORKSPACE / "state/odin-relay/relay-journal.sqlite3"
@@ -69,6 +78,18 @@ def task_counts():
                 counts["other"] += 1
     return counts
 
+def dictation_config():
+    python = os.environ.get("ODIN_DICTATION_PYTHON")
+    model = os.environ.get("ODIN_DICTATION_MODEL")
+    token_hash = os.environ.get("ODIN_DICTATION_TOKENS_SHA256", "")
+    if not python or not model or len(token_hash) != 64 or any(ch not in "0123456789abcdef" for ch in token_hash):
+        return None
+    runtime, weights = Path(python), Path(model)
+    if not (runtime.is_absolute() and weights.is_absolute() and runtime.is_file() and weights.is_dir()):
+        return None
+    return {"python_executable": runtime, "model_dir": weights, "tokens_sha256": token_hash}
+
+
 def ask_ai(question, history=None, *, expected_provider=None):
     from chat_provider import ask_model
     return ask_model(question, history, expected_provider=expected_provider)
@@ -98,6 +119,7 @@ class Handler(BaseHTTPRequestHandler):
                          "default-src 'self'; "
                          "style-src 'self'; "
                          "script-src 'self'; "
+                         "media-src 'self' blob:; "
                          "object-src 'none'; "
                          "base-uri 'none'; frame-ancestors 'none'")
         self.end_headers()
@@ -133,11 +155,13 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/local-tools.js":
             self.send_body(200, (ROOT.parent / "mobile/local-tools.js").read_bytes(),
                            "text/javascript; charset=utf-8")
-        elif path in {"/app.js", "/device-controls.js"}:
+        elif path in {"/app.js", "/device-controls.js", "/heart-voice.js", "/dictation-capture.js", "/dictation-worklet.js"}:
             self.send_body(
                 200, (ROOT / path[1:]).read_bytes(),
                 "text/javascript; charset=utf-8"
             )
+        elif path == "/api/dictation":
+            self.json_body(200, {"ready": dictation_config() is not None})
         elif path == "/api/health":
             from chat_provider import provider_status
 
@@ -206,7 +230,11 @@ class Handler(BaseHTTPRequestHandler):
         if not token or not hmac.compare_digest(supplied, token):
             self.json_body(403, {"error": "Session authentication required"})
             return
-        if urlsplit(self.path).path not in {"/api/chat", "/api/ui-edits"}:
+        path = urlsplit(self.path).path
+        if path == "/api/dictation":
+            self.send_dictation()
+            return
+        if path not in {"/api/chat", "/api/ui-edits", "/api/chat-history", "/api/read-aloud"}:
             self.json_body(404, {"error": "Not found"})
             return
         if self.headers.get("Content-Type") != "application/json":
@@ -221,7 +249,20 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             data = json.loads(self.rfile.read(length))
-            if urlsplit(self.path).path == "/api/ui-edits":
+            if path == "/api/read-aloud":
+                from local_voice import VoiceUnavailable, synthesize, validate_text
+                text = validate_text(data)
+                try:
+                    audio = synthesize(text)
+                except VoiceUnavailable as exc:
+                    self.json_body(503, {"error": str(exc)})
+                else:
+                    self.send_body(200, audio, "audio/wav")
+                return
+            if path == "/api/chat-history":
+                self.send_history(data)
+                return
+            if path == "/api/ui-edits":
                 from scripts.odin_ui_edits import approve
                 if not isinstance(data, dict) or set(data) != {"settings", "version"}:
                     raise ValueError("Invalid edit")
@@ -255,11 +296,7 @@ class Handler(BaseHTTPRequestHandler):
             self.json_body(409, {"error": "Model selection changed. Refresh before sending."})
             return
         conversation_id = data.get("conversation_id")
-        if conversation_id is not None and (
-            not isinstance(conversation_id, str)
-            or len(conversation_id) != 32
-            or any(char not in "0123456789abcdef" for char in conversation_id)
-        ):
+        if conversation_id is not None and not valid_conversation_id(conversation_id):
             self.json_body(400, {"error": "Invalid conversation ID"})
             return
         if os.environ.get("ODIN_STAGE5_ENABLE_AI") != "1":
@@ -333,6 +370,66 @@ class Handler(BaseHTTPRequestHandler):
             })
         finally:
             lock.release()
+
+    def send_dictation(self):
+        from local_dictation import DictationError, MAX_PCM_BYTES, MIN_PCM_BYTES, transcribe_pcm16
+
+        if self.headers.get("Content-Type") != "application/octet-stream":
+            self.json_body(415, {"error": "Local PCM audio required."})
+            return
+        try:
+            size = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            size = 0
+        if not MIN_PCM_BYTES <= size <= MAX_PCM_BYTES or size % 2:
+            self.json_body(413, {"error": "Recording length is outside the local limit."})
+            return
+        config = dictation_config()
+        if config is None:
+            self.json_body(503, {"error": "The local speech engine is not configured."})
+            return
+        try:
+            payload = self.rfile.read(size)
+            if len(payload) != size:
+                self.json_body(400, {"error": "Recording was incomplete."})
+                return
+            transcript = transcribe_pcm16(payload, **config)
+        except TimeoutError:
+            self.json_body(408, {"error": "Local recording did not finish uploading."})
+            return
+        except DictationError as exc:
+            reason = str(exc)
+            status = 409 if reason == "busy" else 503
+            note = {"busy": "Odin is already transcribing.",
+                    "timeout": "Local transcription timed out. Try a shorter recording."}.get(
+                        reason, "Local transcription was unavailable.")
+            self.json_body(status, {"error": note})
+            return
+        self.json_body(200, {"transcript": transcript})
+
+
+    def send_history(self, data):
+        if (not isinstance(data, dict) or set(data) - {"conversation_id"}
+                or ("conversation_id" in data and not valid_conversation_id(data["conversation_id"]))):
+            self.json_body(400, {"error": "Invalid chat history request"})
+            return
+        store = getattr(self.server, "conversations", None)
+        if store is None:
+            self.json_body(503, {"error": "Chat history unavailable"})
+            return
+        try:
+            if "conversation_id" not in data:
+                self.json_body(200, {"conversations": store.recent(MAX_RECENT_CONVERSATIONS)})
+                return
+            conversation_id = data["conversation_id"]
+            if not store.exists(conversation_id):
+                self.json_body(404, {"error": "Conversation not found"})
+                return
+            messages = store.get_messages(conversation_id, MAX_HISTORY_MESSAGES + 1)
+            self.json_body(200, {"messages": messages[-MAX_HISTORY_MESSAGES:],
+                                 "has_older": len(messages) > MAX_HISTORY_MESSAGES})
+        except (sqlite3.Error, OSError):
+            self.json_body(503, {"error": "Chat history unavailable"})
 
     def log_message(self, format, *args):
         pass
