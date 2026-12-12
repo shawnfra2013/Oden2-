@@ -188,7 +188,8 @@ with sync_playwright() as w:
     page.keyboard.type("line two")
     assert page.input_value("#message") == "line one\nline two"
     page.locator("#message").press("Enter")
-    page.wait_for_function("document.querySelector('#answer').textContent === 'LINE ONE\\nLINE TWO'")
+    expect(page.locator("#answer")).to_have_text("LINE ONE\nLINE TWO")
+    assert page.locator("#answer").text_content() == "LINE ONE\nLINE TWO"
     assert page.locator("#sentMessage").text_content() == "line one\nline two"
     assert page.input_value("#message") == ""
     assert page.locator("aside.activity-sidebar").is_visible()
