@@ -130,6 +130,8 @@ with sync_playwright() as w:
     server.PORT = stage.server_port
     stage.session_token = secrets.token_urlsafe(32)
     stage.chat_lock = threading.BoundedSemaphore(1)
+    from conversation_store import ConversationStore
+    stage.conversations = ConversationStore(pathlib.Path(t.name) / "fixture-workstation.db")
     threading.Thread(target=stage.serve_forever, daemon=True).start()
     from scripts.odin_note_check import check
     proposal = check("1" * 32, coding=True, port=server.PORT)
@@ -198,8 +200,33 @@ with sync_playwright() as w:
     page.fill("#message", "use project note")
     page.locator("#message").press("Enter")
     page.locator('#answer').filter(has_text='USE PROJECT NOTE').wait_for()
+    stored_chat = page.evaluate("sessionStorage.getItem('odin-stage5-conversation')")
+    counts_before_reload = len(stage.conversations.get_messages(stored_chat))
+    assert counts_before_reload == 4
     page.click("#forgetNote")
     page.reload()
+    page.locator("#historyMessages .user-message").filter(has_text="line one").wait_for()
+    assert page.locator("#historyMessages .assistant-message").all_text_contents() == ["LINE ONE\nLINE TWO"]
+    assert page.locator("#sentMessage").text_content() == "use project note"
+    assert page.locator("#answer").text_content() == "USE PROJECT NOTE"
+    assert len(stage.conversations.get_messages(stored_chat)) == counts_before_reload
+    page.click("#newChat")
+    assert not page.locator("#sentMessage").is_visible()
+    page.fill("#message", "<img src=x onerror=alert(1)>")
+    page.click("#send")
+    page.locator("#answer").filter(has_text="<IMG").wait_for()
+    page.wait_for_function("document.querySelector('#savedChats').options.length === 3")
+    second_chat = page.evaluate("sessionStorage.getItem('odin-stage5-conversation')")
+    assert second_chat != stored_chat
+    page.select_option("#savedChats", stored_chat)
+    page.locator("#historyMessages .user-message").filter(has_text="line one").wait_for()
+    assert "<img" not in page.locator("#chatThread").text_content()
+    page.select_option("#savedChats", second_chat)
+    page.locator("#sentMessage").filter(has_text="<img").wait_for()
+    assert page.locator("#chatThread img").count() == 0
+    assert len(stage.conversations.get_messages(second_chat)) == 2
+    assert "line one" not in page.locator("#chatThread").text_content()
+    print("PASS reload, saved chat selection, no duplicate writes, conversation isolation, and plain-text rendering.")
     assert page.input_value("#note") == ""
     page.locator("summary", has_text="Look up Odin code").click()
     page.fill("#symbol", "local_settings")

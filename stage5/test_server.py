@@ -1,6 +1,11 @@
 import http.client
 import json
 import threading
+import tempfile
+from pathlib import Path
+from unittest.mock import patch
+
+from conversation_store import ConversationStore
 import unittest
 from http.server import HTTPServer
 
@@ -43,6 +48,53 @@ class Stage55Tests(unittest.TestCase):
         content = response.read()
         connection.close()
         return status, content
+
+    def test_chat_history_auth_bounds_and_isolation(self):
+        headers = {"Origin": "http://127.0.0.1:8765", "Content-Type": "application/json",
+                   "X-Odin-Request": "chat"}
+
+        def read(body, overrides=None):
+            return self.request("POST", "/api/chat-history", json.dumps(body),
+                                {**headers, **(overrides or {})})
+
+        with tempfile.TemporaryDirectory() as directory:
+            store = ConversationStore(Path(directory) / "history.db")
+            first = store.create()
+            store.append_turn(first, "a" * 90, "first answer")
+            other = store.create()
+            store.append_turn(other, "private other chat", "private other answer")
+            store.create()  # An interrupted write must not create a picker entry.
+            for i in range(54):
+                store.append_turn(first, f"question {i}", f"answer {i}")
+            with patch.object(self.http, "conversations", store, create=True), patch.object(
+                server, "ask_ai", side_effect=AssertionError("history must not call a model")
+            ):
+                for override in ({"Cookie": ""}, {"Origin": "http://evil.invalid"},
+                                 {"X-Odin-Request": ""}, {"Host": "evil.invalid"}):
+                    self.assertEqual(read({}, override)[0], 403)
+                self.assertEqual(self.request("GET", "/api/chat-history")[0], 404)
+                self.assertEqual(read({"conversation_id": ".."})[0], 400)
+                self.assertEqual(read({"conversation_id": "0" * 32})[0], 404)
+                self.assertEqual(read({"limit": 10000})[0], 400)
+                status, content = read({})
+                self.assertEqual(status, 200)
+                self.assertEqual(json.loads(content), {"conversations": [
+                    {"id": other, "title": "private other chat"}, {"id": first, "title": "a" * 72},
+                ]})
+                status, content = read({"conversation_id": first})
+                self.assertEqual(status, 200)
+                self.assertEqual(read({"conversation_id": first})[1], content)
+                data = json.loads(content)
+                self.assertTrue(data["has_older"])
+                self.assertEqual(len(data["messages"]), 100)
+                self.assertEqual(data["messages"][0], {"role": "user", "content": "question 4"})
+                self.assertEqual(data["messages"][-1], {"role": "assistant", "content": "answer 53"})
+                self.assertNotIn("private other", content.decode())
+                self.assertEqual(len(store.get_messages(first)), 110)
+                status, content = read({"conversation_id": other})
+                self.assertEqual(status, 200)
+                self.assertFalse(json.loads(content)["has_older"])
+                self.assertEqual(len(json.loads(content)["messages"]), 2)
 
     def test_interface_updated(self):
         html = (server.ROOT / "index.html").read_text()

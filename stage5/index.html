@@ -20,15 +20,20 @@
 <aside class="session-sidebar" aria-label="Conversation">
  <div class="sidebar-title">Workspace</div>
  <button id="newChat" type="button" class="new-chat">+ New chat</button>
- <a class="session-current" href="#chat">Current conversation</a>
+ <div class="saved-chat">
+  <label for="savedChats">Recent chats</label>
+  <select id="savedChats" disabled><option value="">Current conversation</option></select>
+ </div>
+ <p id="historyStatus" class="muted" role="status"></p>
  <section class="card" id="session">
 <h2>Session</h2>
-<p class="muted">Completed turns are saved on Odin. Refresh this tab to continue the same conversation. Choose New chat to start another.</p>
+<p class="muted">Completed turns are saved on Odin. Refresh this tab to continue the same conversation. Choose a recent chat to reopen it, or New chat to start another.</p>
 </section>
 </aside>
 <section class="chat" id="chat" aria-label="Odin conversation">
  <div class="chat-thread" id="chatThread">
   <div class="chat-heading"><h2 data-odin-chat-heading>AI Chat</h2><p class="muted">Your local assistant</p></div>
+  <div id="historyMessages"></div>
   <div id="sentMessage" class="user-message" hidden></div>
   <pre id="answer" aria-live="polite"></pre>
  </div>
