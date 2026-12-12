@@ -1,5 +1,6 @@
 import http.client
 import json
+import subprocess
 import threading
 import tempfile
 from pathlib import Path
@@ -390,6 +391,30 @@ class Stage55Tests(unittest.TestCase):
             "self.connection.settimeout(15)",
             (server.ROOT / "server.py").read_text(),
         )
+
+
+    def test_runpy_resolves_conversation_store_from_active_release(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            overlay = root / "release" / "stage5"
+            overlay.mkdir(parents=True)
+            fallback = root / "older" / "stage5"
+            fallback.mkdir(parents=True)
+            (overlay / "server.py").write_bytes((server.ROOT / "server.py").read_bytes())
+            for path in (overlay, fallback):
+                (path / "conversation_store.py").write_text("# marker\\n", encoding="utf-8")
+            code = (
+                "import importlib.util, runpy, sys; "
+                "sys.path.insert(0, sys.argv[1]); "
+                "runpy.run_path(sys.argv[2], run_name='overlay_probe'); "
+                "print(importlib.util.find_spec('conversation_store').origin)"
+            )
+            actual = subprocess.check_output(
+                [sys.executable, "-I", "-B", "-c", code, str(fallback), str(overlay / "server.py")],
+                text=True,
+                timeout=10,
+            ).strip()
+            self.assertEqual(Path(actual).resolve(), (overlay / "conversation_store.py").resolve())
 
 
 if __name__ == "__main__":

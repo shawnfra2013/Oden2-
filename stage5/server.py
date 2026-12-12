@@ -14,6 +14,8 @@ from subprocess import TimeoutExpired
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT.parent))
+# The Windows launcher executes this file with runpy from a release overlay.
+sys.path.insert(1, str(ROOT))
 WORKSPACE = Path.home() / "odin-workspace"
 HOST = "127.0.0.1"
 PORT = 8765
