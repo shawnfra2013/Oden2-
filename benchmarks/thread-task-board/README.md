@@ -25,3 +25,35 @@ for the candidate, separate from iPhone Safari and any deployment.
   from mixed data. GitHub browser acceptance is checked on the repaired head.
 - This is a synthetic candidate, not a production release or a proof of iPhone
   Safari, autonomous orchestration, or training.
+
+## Stress-test checklist
+
+Run the existing free GitHub browser workflow on the exact candidate revision.
+Every case uses temporary browser state and an offline route.
+
+| Test | Passing behavior |
+| --- | --- |
+| Empty and whitespace input | No task is saved, empty message is visible |
+| Create / keyboard toggle / undo | Adds rows, toggles one row, permits undo |
+| Refresh and clear completed | Valid state survives reload; only completed rows are removed |
+| Literal text and offline operation | Markup is shown as text; no external request executes |
+| Malformed JSON at startup | Board stays usable and can save a new task |
+| Mixed-format saved rows | Valid row is preserved; invalid rows are not rendered |
+| Frozen clock and random source | Same-timestamp tasks keep distinct IDs, including after reload |
+| Narrow and desktop widths | No horizontal overflow at 320, 390, or 1280 pixels |
+
+Independent red evidence for the ID test: the original wall-clock ID reused
+the same value for two tasks, and toggling one marked both done. The first
+model revision added a random suffix, which still failed with a repeatable
+random source; it was not accepted. The sharpened browser case freezes both
+sources and checks the persisted identities after reloading. No production
+runtime or personal data is touched.
+
+Next proposed stress cases, not counted as passes: browser blocks storage
+writes; focus preservation across rerender; competing tabs modify the same store.
+
+
+Gemma's second ID proposal did not yield unique persisted string identities
+and was also rejected. Dev then made the small deterministic repair: choose
+an ID not already used by a stored task. New records do not depend on wall
+clock or random draws. This change is Dev-authored, not a model pass.

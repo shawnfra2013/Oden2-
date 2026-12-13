@@ -222,12 +222,21 @@
             }
         }
 
+        function nextTaskId() {
+            const used = new Set(tasks.map(task => task.id));
+            for (let n = 1; n <= used.size + 1; n++) {
+                const id = `task-${n}`;
+                if (!used.has(id)) return id;
+            }
+            throw new Error('Unable to allocate task ID');
+        }
+
         function addTask(text) {
             const trimmed = text.trim();
             if (!trimmed) return;
 
             const newTask = {
-                id: Date.now().toString(),
+                id: nextTaskId(),
                 text: trimmed,
                 completed: false
             };

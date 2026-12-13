@@ -16,7 +16,9 @@ with sync_playwright() as playwright:
         executable_path=os.environ.get("ODIN_TEST_CHROMIUM") or None,
         args=["--disable-background-networking"],
     )
-    page = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+    width = int(os.environ.get("THREAD_BOARD_WIDTH", "390"))
+    page = browser.new_page(viewport={"width": width, "height": 844},
+                            is_mobile=width < 600, has_touch=width < 600)
     blocked, errors = [], []
     page.on("pageerror", lambda error: errors.append(str(error)))
 
@@ -31,7 +33,46 @@ with sync_playwright() as playwright:
             route.abort()
 
     page.route("**/*", offline)
+    if "--same-timestamp" in sys.argv:
+        page.add_init_script("Date.now = () => 1000; Math.random = () => 0.25")
     page.goto(ORIGIN)
+    if "--same-timestamp" in sys.argv:
+        entry = page.get_by_role("textbox", name="Task name")
+        rows = page.get_by_test_id("task-row")
+        for name in ("First rapid task", "Second rapid task"):
+            entry.fill(name)
+            entry.press("Enter")
+        expect(rows).to_have_count(2)
+        rows.nth(0).get_by_role("checkbox").check()
+        expect(rows.nth(0).get_by_role("checkbox")).to_be_checked()
+        expect(rows.nth(1).get_by_role("checkbox")).not_to_be_checked()
+        page.reload()
+        expect(rows.nth(0).get_by_role("checkbox")).to_be_checked()
+        expect(rows.nth(1).get_by_role("checkbox")).not_to_be_checked()
+        entry.fill("New task after reload")
+        entry.press("Enter")
+        expect(rows).to_have_count(3)
+        rows.nth(2).get_by_role("checkbox").check()
+        expect(rows.nth(1).get_by_role("checkbox")).not_to_be_checked()
+        assert len(set(rows.locator("input").evaluate_all("(nodes) => nodes.map(n => n.id)"))) == 3
+        assert not errors and not blocked
+        browser.close()
+        print("PASS: same-timestamp task IDs remain independent after reload.")
+        sys.exit(0)
+    if "--mixed-storage" in sys.argv:
+        page.evaluate("""localStorage.setItem('tasks_data', JSON.stringify([
+            {id:"preserved",text:"Keep this saved task",completed:true}, null,
+            {id:12,text:"invalid",completed:false}, {id:"wrong-type",text:"invalid",completed:"yes"}
+        ]))""")
+        page.reload()
+        rows = page.get_by_test_id("task-row")
+        expect(rows).to_have_count(1)
+        expect(rows.first).to_contain_text("Keep this saved task")
+        expect(rows.first.get_by_role("checkbox")).to_be_checked()
+        assert not errors and not blocked
+        browser.close()
+        print("PASS: mixed saved records keep the valid task and ignore malformed rows.")
+        sys.exit(0)
     if "--corrupt-storage" in sys.argv:
         page.evaluate("localStorage.setItem('tasks_data', '{broken')")
         page.reload()
@@ -79,10 +120,10 @@ with sync_playwright() as playwright:
     expect(rows.first).to_contain_text(PAYLOAD)
     page.reload()
     expect(rows).to_have_count(1)
-    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), "390px overflow"
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), f"{width}px overflow"
     assert not blocked, "Candidate tried to make an unexpected request"
     assert not errors, errors
     browser.close()
 
 print("PASS: empty state, validation, add, keyboard toggle/undo, persistence, clear completed,"
-      " literal rendering, network isolation, and mobile width.")
+      f" literal rendering, network isolation, and {width}px width.")
