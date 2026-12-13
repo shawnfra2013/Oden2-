@@ -29,7 +29,7 @@ class ThreadFrameTests(unittest.TestCase):
         index, css, js = patch_frame(INDEX, "body{display:grid}", READINESS)
         self.assertIn('class="thread-framed"', index)
         self.assertEqual(index.count('id="chatThread"'), 1)
-        self.assertIn('style.css?frame=3', index)
+        self.assertIn('style.css?frame=4', index)
         self.assertIn("height:100dvh", css)
         self.assertIn("minmax(0,1fr)", css)
         self.assertIn("prefers-reduced-motion:no-preference", css)
@@ -52,6 +52,18 @@ class ThreadFrameTests(unittest.TestCase):
         ):
             with self.subTest(index=index, css=css, js=js), self.assertRaises(ValueError):
                 patch_frame(index, css, js)
+
+    def test_sprite_must_be_small_transparent_still_webp(self):
+        data = bytearray(b"RIFF" + (22).to_bytes(4, "little") + b"WEBPVP8X"
+                         + (10).to_bytes(4, "little") + bytes((16, 0, 0, 0))
+                         + (127).to_bytes(3, "little") * 2)
+        index, css, _ = patch_frame(INDEX, "", READINESS, sprite=bytes(data))
+        self.assertIn("Thread duo", index)
+        self.assertIn("data:image/webp;base64,", css)
+        for flags in (0, 18):
+            data[20] = flags
+            with self.assertRaises(ValueError):
+                patch_frame(INDEX, "", READINESS, sprite=bytes(data))
 
     def test_running_twice_does_not_duplicate_progress(self):
         once = patch_frame(INDEX, "", READINESS)
