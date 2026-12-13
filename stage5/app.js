@@ -161,7 +161,22 @@ async function refreshThreadJobs(){
   list.replaceChildren();
   ping.textContent="No current ping activity available.";
   if(feed.state!=="fresh"){
-   status.textContent=feed.state==="stale"?"Thread feed stale. Job counts are unknown.":"Thread feed unavailable. Job counts are unknown.";
+   if(feed.state==="stale"&&feed.observed_at){
+    const last=new Date(feed.observed_at*1000).toLocaleString();
+    status.textContent="Live job counts unknown · Last verified "+last;
+    if(feed.receipt){
+     const when=new Date(feed.receipt.at*1000).toLocaleString();
+     ping.textContent="Last verified receipt "+feed.receipt.id+" · "+when+" (history, not a live count)";
+     const log=document.createElement("a");
+     log.href="https://github.com/shawnfra2013/Thread-Private-Bridge/actions/runs/"+feed.receipt.run_id;
+     log.textContent="Run log";
+     log.target="_blank";
+     log.rel="noopener noreferrer";
+     ping.append(" · ",log);
+    }
+   }else{
+    status.textContent="Thread feed unavailable. Job counts are unknown.";
+   }
    return;
   }
   const states=["queued","running","blocked","failed","completed"];
