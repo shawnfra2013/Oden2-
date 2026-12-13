@@ -28,7 +28,9 @@ def build_status(run_id, release_sha, run, receipt, now):
             or not re.fullmatch(r"[a-f0-9]{40}", release_sha) or not isinstance(run, dict)):
         raise ValueError("Invalid approved run inputs")
     if (run.get("id") != int(run_id) or run.get("workflow_id") != WORKFLOW_ID
-            or run.get("path") != WORKFLOW_PATH or run.get("event") != "workflow_dispatch"
+            or run.get("path") not in (WORKFLOW_PATH, WORKFLOW_PATH + "@main",
+                                       WORKFLOW_PATH + "@refs/heads/main")
+            or run.get("event") != "workflow_dispatch"
             or run.get("display_title") != TITLE or run.get("head_branch") != "main"
             or run.get("head_sha") != release_sha or run.get("run_attempt") != 1
             or (run.get("actor") or {}).get("login") != "shawnfra2013"

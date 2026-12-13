@@ -9,7 +9,7 @@ from thread_status_publisher import (
 class PublisherTests(unittest.TestCase):
     def test_only_matching_run_and_receipt_can_complete(self):
         sha = "a" * 40
-        run = dict(id=123, workflow_id=WORKFLOW_ID, path=WORKFLOW_PATH, event="workflow_dispatch",
+        run = dict(id=123, workflow_id=WORKFLOW_ID, path=WORKFLOW_PATH + "@main", event="workflow_dispatch",
                    display_title=TITLE, head_branch="main", head_sha=sha, run_attempt=1,
                    actor={"login": "shawnfra2013"}, repository={"id": REPO_ID},
                    head_repository={"id": REPO_ID}, status="queued")
@@ -35,6 +35,7 @@ class PublisherTests(unittest.TestCase):
         self.assertEqual(state(failure, receipt), "blocked")
         self.assertEqual(state(failure, dict(receipt, body=receipt["body"][:-4] + "FAIL")), "failed")
         for changed in (dict(run, id=124), dict(run, display_title="other"), dict(run, run_attempt=2),
-                        dict(run, head_sha="b" * 40), dict(run, workflow_id=1)):
+                        dict(run, head_sha="b" * 40), dict(run, workflow_id=1),
+                        dict(run, path=WORKFLOW_PATH + "@other")):
             with self.assertRaises(ValueError):
                 state(changed)
