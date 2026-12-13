@@ -13,6 +13,10 @@
 
 **Supervised coding and review:** Use [the collaboration framework](docs/COLLABORATION_FRAMEWORK.md) for bounded task acceptance, review receipts, failure investigation, two revision rounds maximum, and verified handoff. The [integrated 20-item GitHub task board](docs/TASK_BOARD.md) is priority order; do not silently start future items or treat a received note as executed work.
 
+## Wait and handoff notifications
+
+Follow the [Thread ping and handoff workflow](docs/THREAD_PING_WORKFLOW.md). A meaningful wait gets an FYI to the next owner or requester when they need to know. Keep private delivery and action evidence separate from the job outcome; scheduled checks do not replace notification delivery.
+
 ## Standard change workflow
 **Start-of-session entry:** [Working with Thread](docs/WORK_WITH_ODIN.md) supplies the quick read, live GitHub/receipt checks, tool/agent roles, and persistence boundaries. It must be read before choosing a task, but it does not override the controls in this file, [release gates](docs/RELEASE_GATES.md), or [collaboration proof](docs/COLLABORATION_FRAMEWORK.md).
 
