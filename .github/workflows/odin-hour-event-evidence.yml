@@ -37,7 +37,7 @@ jobs:
             --run-id "$GH_EVENT_RUN_ID" \
             --attempt "$GH_EVENT_ATTEMPT"
       - name: Publish only the redacted immutable event receipt
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: odin-hour-event-${{ github.event.pull_request.number }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/odin-hour-event.json
