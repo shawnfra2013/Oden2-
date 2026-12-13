@@ -9,6 +9,7 @@
 3. Set the acceptance scope: **GitHub-only**, cloud staging, or a named device. GitHub-only work (including repository maintenance and renames) uses exact-commit checks and, when applicable, a matching Threader GitHub wake. Do not send or wait on a device ping. Only for an explicitly in-scope device action, inspect the authorized mailbox and match request ID, action, UTC time, outcome, and reported revision. Without a fresh match, leave that device `UNVERIFIED`.
 4. Resume the existing approved task and evidence trail. Use the best available authorized execution path rather than creating new transport or asking the operator to copy commands unnecessarily.
 5. After meaningful work, update the existing issue, decision log if necessary, and [handoff](HANDOFF.md) with sanitized exact-SHA evidence, tests, blockers, and next action. A memory update is a reviewed documentation/source change, not a change to model weights or this ChatGPT conversation's built-in memory.
+6. For Windows/Samsung work, read [Samsung Odin open items](SAMSUNG_OPEN_ITEMS.md) before selecting a task, then verify the current host result against its acceptance check. This is a session-start read, not a claim that every model request receives the file.
 
 ## Who does what
 
