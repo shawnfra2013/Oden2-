@@ -136,3 +136,11 @@ job ID, revision, phase, receipt ID if present, and UTC time. Polling a waiting
 job, projecting an overdue state, or replaying a finished wake does not emit a
 new event. A future private relay can dedupe on event ID and read the report
 using the matching job ID. Persisting the event does not itself wake Dev.
+
+The receiver-side check in `scripts/thread_report_notice.py` compares an
+untrusted wake with the independently requested job and revision and the
+report read from the authenticated Worker. It produces only a notification
+candidate, preserving FAIL, PENDING and UNVERIFIED rather than calling them
+success. The relay must keep acknowledged event IDs durably and recover
+uncertain delivery before retrying. This source helper grants no permissions
+and does not establish an event transport.
