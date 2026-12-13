@@ -1,5 +1,13 @@
 # Odin — current session handoff
 
+## Thread Workers AI pilot — December 13
+
+[Issue #220](https://github.com/shawnfra2013/Oden2-/issues/220) tracks the
+[one-request probe](THREAD_WORKERS_AI.md). Offline tests cover the expected
+response, blocked config, redirection, and failed requests. Live inference
+requires a scoped account credential supplied outside Git. No chat or bridge
+routing, deployments, or billing changes are part of this pilot.
+
 **Updated:** November 23, 2026 (Central). This is the current human-reviewed checkpoint. Use [the timestamped snapshot workflow](https://github.com/shawnfra2013/Oden2-/actions/workflows/odin-project-snapshot.yml) and the actual GitHub main SHA for subsequent sessions. Historical material is not a deployment guide.
 
 ## November 23 — Verified GitHub repair merges (source only)
