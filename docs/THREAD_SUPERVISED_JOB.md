@@ -161,3 +161,7 @@ and its notification have separate outcomes. For milestones and actionable
 failures that require a notice, report delivery as verified only after the
 private trigger fires and the receiving side reconciles the same receipt.
 Routine progress updates do not generate notifications.
+
+The staging sender additionally requires an exact, preselected job ID
+(`THREAD_NOTICE_JOB_ID`). Other jobs complete silently. This is a narrow
+staging control, not a policy for sending every future routine report.

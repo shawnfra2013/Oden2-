@@ -436,7 +436,7 @@ test("one Start yields one report despite an interrupted checkpoint and duplicat
     assert.equal((await request("POST", "?revision=" + "c".repeat(40))).status, 409);
     assert.equal(calls, 1);
     let posted = 0, remote = null;
-    const noticeEnv = { THREAD_NOTICE_PILOT: "1", THREAD_NOTICE_GITHUB_TOKEN: "github_pat_" + "x".repeat(40) };
+    const noticeEnv = { THREAD_NOTICE_PILOT: "1", THREAD_NOTICE_JOB_ID: id, THREAD_NOTICE_GITHUB_TOKEN: "github_pat_" + "x".repeat(40) };
     async function github(endpoint, options) {
       assert.ok(endpoint.startsWith("https://api.github.com/repos/shawnfra2013/Odin-private-bridge/issues/2/comments"));
       assert.equal(options.redirect, "error");
@@ -448,8 +448,10 @@ test("one Start yields one report despite an interrupted checkpoint and duplicat
       throw Error("response was lost after delivery");
     }
     await deliverReportEvent(resumed, {}, github);
+    await deliverReportEvent(resumed, { ...noticeEnv, THREAD_NOTICE_JOB_ID: "c".repeat(32) }, github);
     assert.equal(posted, 0);
-    await deliverReportEvent(resumed, { THREAD_NOTICE_PILOT: "1" }, github);
+    assert.equal(reportStatus(j.storage, now).delivery, undefined);
+    await deliverReportEvent(resumed, { THREAD_NOTICE_PILOT: "1", THREAD_NOTICE_JOB_ID: id }, github);
     assert.equal(reportStatus(j.storage, now).delivery.reason, "notice_credential_missing");
     await assert.rejects(deliverReportEvent(resumed, noticeEnv, github), /lost after delivery/);
     j.close();

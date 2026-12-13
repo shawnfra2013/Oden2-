@@ -91,7 +91,7 @@ const noticeEndpoint = "https://api.github.com/repos/shawnfra2013/Odin-private-b
 export async function deliverReportEvent(storage, env, send = fetch) {
   if (env.THREAD_NOTICE_PILOT !== "1") return;
   const row = read(storage);
-  if (!row?.event || row.delivery?.state === "posted") return;
+  if (!row?.event || env.THREAD_NOTICE_JOB_ID !== row.job_id || row.delivery?.state === "posted") return;
   const save = (state, extra = {}) => storage.transactionSync(() => {
     const current = read(storage);
     if (current?.event?.event_id !== row.event.event_id || current.delivery?.state === "posted") return;
