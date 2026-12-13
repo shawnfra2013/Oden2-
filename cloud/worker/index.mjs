@@ -117,3 +117,5 @@ export default {
     return receipt(200, { status: "PASS", provider: "workers_ai_binding", model });
   },
 };
+
+export { matches, requestIsEmpty, tokenPattern };

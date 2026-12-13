@@ -1,0 +1,16 @@
+name = "thread-supervised-job-pilot"
+main = "index.mjs"
+compatibility_date = "2026-12-13"
+workers_dev = false
+preview_urls = false
+
+[vars]
+THREAD_JOB_PILOT = "0"
+
+[[durable_objects.bindings]]
+name = "THREAD_JOBS"
+class_name = "ThreadJob"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["ThreadJob"]
