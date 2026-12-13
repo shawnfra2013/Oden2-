@@ -18,3 +18,10 @@ jobs:
       - run: python tests/browser_encrypted_chat.py
         env:
           ODIN_TEST_CHROMIUM: /usr/bin/google-chrome
+      - run: python tests/browser_thread_task_board.py
+        env:
+          ODIN_TEST_CHROMIUM: /usr/bin/google-chrome
+      - name: Benchmark corrupted storage recovery
+        run: python tests/browser_thread_task_board.py --corrupt-storage
+        env:
+          ODIN_TEST_CHROMIUM: /usr/bin/google-chrome
