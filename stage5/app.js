@@ -60,6 +60,8 @@ el("newChat").addEventListener("click",()=>{
  selectConversation(undefined);
  el("answer").textContent="";
  el("message").value="";
+ el("sentMessage").hidden=true;
+ el("sentMessage").textContent="";
  el("chatStatus").textContent="New conversation.";
 });
 async function getJSON(path){
@@ -102,12 +104,20 @@ async function refreshHealth(){
   checking=false;
  }
 }
+el("message").addEventListener("keydown",event=>{
+ if(event.key!=="Enter"||event.shiftKey||event.ctrlKey||event.altKey||event.metaKey||event.isComposing)return;
+ event.preventDefault();
+ if(!event.repeat&&!el("send").disabled)el("send").click();
+});
 el("send").addEventListener("click",async()=>{
- const message=el("message").value.trim();
+ const draft=el("message").value;
+ const message=draft.trim();
  if(!message||sending||!aiReady||!activeProvider)return;
  sending=true;
  el("send").disabled=true;
  el("newChat").disabled=true;
+ el("sentMessage").textContent=message;
+ el("sentMessage").hidden=false;
  el("chatStatus").textContent="Waiting for AI response...";
  try{
   const body={message,conversation_id:conversationId,expected_provider:activeProvider};
@@ -135,6 +145,8 @@ el("send").addEventListener("click",async()=>{
   }
   selectConversation(result.conversation_id);
   el("answer").textContent=result.answer;
+  if(el("message").value===draft)el("message").value="";
+  el("chatThread").scrollTop=el("chatThread").scrollHeight;
   el("chatStatus").textContent="Response received · Unverified · "+
    (result.persisted?"Saved":"Not saved")+" · "+(result.elapsed_ms/1000).toFixed(1)+" s";
  }catch(e){
