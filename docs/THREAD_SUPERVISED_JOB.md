@@ -62,7 +62,8 @@ The tested intake helper in `scripts/odin_project_snapshot.py` accepts archive
 bytes and metadata obtained from the authenticated GitHub connector. Pin both
 the snapshot producer revision and the independently observed target revision;
 they normally differ in a review-branch check. The helper requires a completed
-successful snapshot run in the expected repository and matches the archive
+successful snapshot run in the expected repository with the pinned GitHub
+workflow ID, and matches the archive
 checksum before reading the single bounded manifest. A reviewer must not treat
 JSON supplied by a model or browser as authenticated GitHub metadata. The
 intake report remains separate from the cloud job until a trusted caller is
@@ -86,7 +87,7 @@ from the last good receipt. A verified in-flight run is PENDING, not green;
 it leaves the last PASS visible as history only. Until a new observation is
 published, compare the shown revision with the intended revision. Arrival order does not override observation time;
 a late older pass cannot hide a newer failure. Conflicting same-time records
-are refused rather than guessed. Job IDs remain immutable. Earlier stage
+are refused when they collide with the current pointer. Job IDs remain immutable. Earlier stage
 receipts remain readable by ID, but are not migrated into the current pointer.
 
 **Staging recovery note:** after a credential change, Cloudflare rejected a

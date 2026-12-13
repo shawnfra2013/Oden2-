@@ -17,6 +17,8 @@ REPOSITORY_ID = 1414399089
 MAX_ARCHIVE_BYTES = 131_072
 API = "https://api.github.com/repos/" + REPOSITORY
 CHECKS = "Odin Checks"
+CHECKS_WORKFLOW_ID = 381339502
+SNAPSHOT_WORKFLOW_ID = 427445819
 WORKFLOW = "odin-project-snapshot.yml"
 MAX_EVIDENCE_AGE = timedelta(hours=36)
 SHA = re.compile(r"^[0-9a-f]{40}$")
@@ -56,7 +58,8 @@ def collect(fetch=fetch_json, now=None) -> dict:
         try:
             runs = fetch(API + "/actions/runs?branch=main&per_page=40").get("workflow_runs", [])
             matches = [r for r in runs if r.get("head_sha") == state["main_sha"]
-                       and r.get("event") == "push" and r.get("name") == CHECKS]
+                       and r.get("event") == "push" and r.get("name") == CHECKS
+                       and r.get("workflow_id") == CHECKS_WORKFLOW_ID]
             if matches:
                 latest = sorted(matches, key=lambda r: r.get("created_at") or "", reverse=True)[0]
                 conclusion = latest.get("conclusion")
@@ -197,6 +200,7 @@ def verify_snapshot_artifact(archive: bytes, artifact: dict, workflow_run: dict,
             or run.get("id") != run_id or run.get("repository_id") != REPOSITORY_ID
             or run.get("head_repository_id") != REPOSITORY_ID or run.get("head_sha") != producer_sha
             or workflow_run.get("name") != "Odin Project Snapshot"
+            or workflow_run.get("workflow_id") != SNAPSHOT_WORKFLOW_ID
             or workflow_run.get("status") != "completed" or workflow_run.get("conclusion") != "success"):
         return unverified("artifact_provenance_mismatch")
     if (not isinstance(archive, bytes) or not 0 < len(archive) <= MAX_ARCHIVE_BYTES

@@ -20,10 +20,10 @@ class SnapshotTests(unittest.TestCase):
             return {"commit": {"sha": SHA}}
         if "/actions/runs?" in url:
             return {"workflow_runs": [
-                {"head_sha": "b" * 40, "event": "push", "name": "Odin Checks",
+                {"head_sha": "b" * 40, "event": "push", "name": "Odin Checks", "workflow_id": 381339502,
                  "created_at": "2026-11-22T21:00:00Z", "status": "completed",
                  "conclusion": "success"},
-                {"head_sha": SHA, "event": "push", "name": "Odin Checks",
+                {"head_sha": SHA, "event": "push", "name": "Odin Checks", "workflow_id": 381339502,
                  "id": 42, "created_at": "2026-11-22T21:01:00Z", "status": "completed",
                  "conclusion": "success"},
             ]}
@@ -50,6 +50,14 @@ class SnapshotTests(unittest.TestCase):
                 response["workflow_runs"] = [response["workflow_runs"][0]]
             return response
         self.assertNotIn("passed exact", snapshot.collect(fetch)["source_ci"])
+
+    def test_same_named_source_workflow_is_not_evidence(self):
+        def fetch(url):
+            response = self.fake(url)
+            if "/actions/runs?" in url:
+                response["workflow_runs"][-1]["workflow_id"] = 1
+            return response
+        self.assertIsNone(snapshot.collect(fetch)["source_run"])
 
     def test_unavailable_source_is_not_success(self):
         def fail(_url):
@@ -146,7 +154,8 @@ class SnapshotTests(unittest.TestCase):
 
         archive = package(json.dumps(evidence))
         artifact = metadata(archive)
-        run = {"id": 24, "name": "Odin Project Snapshot", "status": "completed", "conclusion": "success"}
+        run = {"id": 24, "name": "Odin Project Snapshot", "workflow_id": 427445819,
+               "status": "completed", "conclusion": "success"}
 
         def verify(payload=archive, meta=artifact, source=run, intended=producer, current=SHA):
             return snapshot.verify_snapshot_artifact(
@@ -167,6 +176,9 @@ class SnapshotTests(unittest.TestCase):
             "artifact_provenance_mismatch",
         )
         self.assertEqual(verify(source={**run, "conclusion": "failure"})["reason"], "artifact_provenance_mismatch")
+        self.assertEqual(verify(source={**run, "workflow_id": 1})["reason"], "artifact_provenance_mismatch")
+        self.assertEqual(verify(source={k: v for k, v in run.items() if k != "workflow_id"})["reason"],
+                         "artifact_provenance_mismatch")
         different = bytes([archive[0] ^ 1]) + archive[1:]
         self.assertEqual(verify(payload=different)["reason"], "archive_digest_mismatch")
         oversized = package(" " * 16_385)
