@@ -55,12 +55,10 @@ add, toggle, clear, reload and successful recovery; also maintain focus when
 a keyboard toggle rerenders the checkbox. Conflicting edits across tabs
 remain a proposed stress case, not a pass.
 
-
 Gemma's second ID proposal did not yield unique persisted string identities
 and was also rejected. Dev then made the small deterministic repair: choose
 an ID not already used by a stored task. New records do not depend on wall
 clock or random draws. This change is Dev-authored, not a model pass.
-
 
 The failed-save warning is sticky in the current tab until a confirmed
 write. A single non-sensitive warning bit in session storage carries the
@@ -69,3 +67,14 @@ copied there. If the browser blocks both stores, the warning still appears
 on the open page, but persistence across refresh is unavailable. This
 benchmark never pushes code on its own. Its proposed changes remain in the
 draft PR and must pass independent checks before being considered for use.
+
+## Verification roles
+
+- The candidate can edit only its own browser-local task data. It has no Git
+  or release role. Model output is a proposal, not evidence.
+- The independent fixture verifies that task writes actually fail before it
+  checks the visible warning, reload and retry. A fixture that fails to inject
+  the error is a failed check, not a passing app.
+- GitHub Actions reports the result for the exact commit. Keep failed runs
+  linked in #222; a new run does not erase an earlier failure. Only a reviewed
+  change with passing required checks is eligible for release consideration.

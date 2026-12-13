@@ -36,13 +36,13 @@ with sync_playwright() as playwright:
     if "--same-timestamp" in sys.argv:
         page.add_init_script("Date.now = () => 1000; Math.random = () => 0.25")
     if "--failed-save" in sys.argv:
-        page.add_init_script("""() => {
+        page.add_init_script("""(() => {
           const original = Storage.prototype.setItem;
           Storage.prototype.setItem = function (k, v) {
             if (window.failTaskWrites && k === "tasks_data") throw new DOMException("Full", "QuotaExceededError");
             return original.call(this, k, v);
           };
-        }""")
+        })()""")
     page.goto(ORIGIN)
     if "--failed-save" in sys.argv:
         def add_task(name):
@@ -57,7 +57,16 @@ with sync_playwright() as playwright:
         saved.press("Space")
         expect(saved).to_be_focused()
         expect(saved).to_be_checked()
-        page.evaluate("window.failTaskWrites = true")
+        denied = page.evaluate("""() => {
+          window.failTaskWrites = true;
+          try {
+            localStorage.setItem("tasks_data", localStorage.getItem("tasks_data"));
+          } catch (error) {
+            return error.name;
+          }
+          return null;
+        }""")
+        assert denied == "QuotaExceededError", "Fixture did not deny the task write"
         add_task("Keep my draft")
         expect(page.locator("#save-error")).to_contain_text("Could not save")
         expect(page.locator("#save-error")).to_be_visible()
@@ -77,7 +86,7 @@ with sync_playwright() as playwright:
         expect(rows).to_have_count(2)
         expect(page.locator("#save-error")).not_to_be_visible()
         browser.close()
-        print("PASS: write failure is visible, draft preserved, saved state unchanged, keyboard focus retained.")
+        print("PASS: denial injected; warning survives reload and clears after a successful retry.")
         sys.exit(0)
     if "--same-timestamp" in sys.argv:
         entry = page.get_by_role("textbox", name="Task name")
