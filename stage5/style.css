@@ -52,3 +52,10 @@ header nav a {
  @keyframes thread-prompt-reply{40%{transform:translateY(-6px)}70%{transform:translateY(2px)}}
  @keyframes thread-prompt-error{40%{transform:translateX(-4px) rotate(-2deg)}}
 }
+
+/* One acted prompt reply; never translate the joined pair as a unit. */
+.thread-buddy[data-linked-sprite][data-prompt-phase] .thread-buddy-sprite{animation:none!important}
+.thread-buddy[data-linked-sprite] .thread-buddy-sprite[data-reply-acting]{position:relative;background:radial-gradient(ellipse closest-side,#9fb6d647,transparent 94%)!important}
+.thread-buddy[data-linked-sprite] .thread-buddy-sprite[data-reply-acting]::before,
+.thread-buddy[data-linked-sprite] .thread-buddy-sprite[data-reply-acting]::after{content:none!important}
+.thread-reply-pose{display:block;position:absolute;left:50%;top:0;height:100%;width:auto;aspect-ratio:1;transform:translateX(-50%);pointer-events:none}
