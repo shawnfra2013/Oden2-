@@ -21,13 +21,17 @@ RESULT = ROOT / "state" / "auto-update-result.json"
 ROLLOUT_RESULT = ROOT / "state" / "last-auto-rollout.json"
 SAFE_PULL = ROOT / "scripts" / "odin-safe-pull.sh"
 REPO = "shawnfra2013/Oden2-"
+REPO_ID = 1414399089
+REPO_NAMES = frozenset({REPO, "shawnfra2013/thread"})
 ORIGINS = {
     "git@github.com:shawnfra2013/Oden2-.git",
     "https://github.com/shawnfra2013/Oden2-.git",
+    "https://github.com/shawnfra2013/thread.git",
+    "git@github.com:shawnfra2013/thread.git",
 }
 SHA = re.compile(r"[0-9a-f]{40}\Z")
 WORKFLOWS_URL = (
-    "https://api.github.com/repos/" + REPO
+    "https://api.github.com/repositories/" + str(REPO_ID)
     + "/actions/workflows/odin-checks.yml/runs?"
     "branch=main&event=push&per_page=3"
 )
@@ -114,7 +118,9 @@ def ci_has_passed(target, payload):
         and run.get("status") == "completed"
         and run.get("conclusion") == "success"
         and isinstance(run.get("head_repository"), dict)
-        and run["head_repository"].get("full_name") == REPO
+        and run["head_repository"].get("id") == REPO_ID
+        and isinstance(run["head_repository"].get("full_name"), str)
+        and run["head_repository"]["full_name"] in REPO_NAMES
         for run in runs
     )
 

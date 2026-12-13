@@ -22,7 +22,7 @@ class UpdateSafetyTests(unittest.TestCase):
             "event": event,
             "status": "completed",
             "conclusion": conclusion,
-            "head_repository": {"full_name": updater.REPO},
+            "head_repository": {"full_name": updater.REPO, "id": updater.REPO_ID},
         }]}
 
     def make_git(self, *, dirty=False, branch="main", origin=None, diverged=False):
@@ -53,6 +53,16 @@ class UpdateSafetyTests(unittest.TestCase):
         self.assertFalse(updater.ci_has_passed(self.TARGET, self.ci(conclusion="failure")))
         self.assertFalse(updater.ci_has_passed(self.TARGET, {"workflow_runs": []}))
         self.assertFalse(updater.ci_has_passed("untrusted", self.ci()))
+
+    def test_accept_same_repo_after_rename_and_reject_a_lookalike(self):
+        payload = self.ci()
+        repo = payload["workflow_runs"][0]["head_repository"]
+        repo["full_name"] = "shawnfra2013/thread"
+        self.assertTrue(updater.ci_has_passed(self.TARGET, payload))
+        repo["id"] = updater.REPO_ID + 1
+        self.assertFalse(updater.ci_has_passed(self.TARGET, payload))
+        self.assertIn("https://github.com/shawnfra2013/thread.git", updater.ORIGINS)
+        self.assertNotIn("https://github.com/other/thread.git", updater.ORIGINS)
 
     def test_workflow_query_filters_exact_head_and_bounds_page(self):
         with patch.object(updater, "urlopen") as open_url:

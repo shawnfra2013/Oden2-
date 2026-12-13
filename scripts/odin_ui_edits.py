@@ -10,7 +10,12 @@ ROOT = Path(__file__).resolve().parents[1]
 FILE = "mobile/ui-settings.json"
 LATEST = "refs/odin-ui/latest"
 PENDING = "refs/odin-ui/pending/"
-ORIGINS = {"git@github.com:shawnfra2013/Oden2-.git", "https://github.com/shawnfra2013/Oden2-.git"}
+ORIGINS = {
+    "git@github.com:shawnfra2013/Oden2-.git",
+    "https://github.com/shawnfra2013/Oden2-.git",
+    "git@github.com:shawnfra2013/thread.git",
+    "https://github.com/shawnfra2013/thread.git",
+}
 
 
 def git(root, *args, data=None, env=None):

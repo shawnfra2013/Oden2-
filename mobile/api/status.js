@@ -195,7 +195,7 @@ async function loadStatus() {
     created_at: Number.isFinite(Date.parse(run.created_at))
       ? run.created_at : null,
     url: typeof run.html_url === "string" &&
-      /^https:\/\/github\.com\/shawnfra2013\/Oden2-\/actions\/runs\/\d+$/.test(run.html_url)
+      /^https:\/\/github\.com\/shawnfra2013\/(?:Oden2-|thread)\/actions\/runs\/\d+$/.test(run.html_url)
       ? run.html_url : null
   }));
   return {
