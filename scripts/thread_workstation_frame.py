@@ -17,6 +17,11 @@ CLICK_ART_CSS = "\n.thread-buddy-artwork.thread-duo-stage{position:relative;isol
 CLICK_ART_JS = " const nadoAction=node(\"threadNadoAction\");\n let nadoWinkActive=false;\n nadoAction?.addEventListener(\"click\",()=>{\n  if(nadoWinkActive||typeof matchMedia!==\"function\"||matchMedia(\"(prefers-reduced-motion: reduce)\").matches) return;\n  const nado=node(\"threadNadoLayer\"),tato=node(\"threadTatoLayer\"),flash=node(\"threadNadoFlash\");\n  if(![nado,tato,flash].every(el=>typeof el?.animate===\"function\")) return;\n  nadoWinkActive=true;\n  const n=nado.animate([{transform:\"none\"},{transform:\"translateX(3px) rotate(3deg)\",offset:.42},{transform:\"none\"}],{duration:360,iterations:1});\n  const f=flash.animate([{opacity:0},{opacity:.95,offset:.35},{opacity:0}],{duration:170,delay:90,iterations:1});\n  const t=tato.animate([{transform:\"none\"},{transform:\"translateX(8px) rotate(5deg)\",offset:.32},{transform:\"none\"}],{duration:230,delay:125,iterations:1});\n  Promise.allSettled([n.finished,f.finished,t.finished]).then(()=>{nadoWinkActive=false;});\n });\n"
 
 
+PAIRED_MARKUP = "    <div class=\"thread-buddy-artwork thread-duo-stage\">\n     <img id=\"threadDuoNeutral\" class=\"thread-duo-still\" src=\"/thread-duo.webp?frame=11\" alt=\"\" draggable=\"false\">\n     <img id=\"threadDuoFlinch\" class=\"thread-duo-pose\" src=\"/thread-duo-flinch.webp?frame=11\" alt=\"\" draggable=\"false\">\n     <button id=\"threadNadoAction\" type=\"button\" class=\"thread-duo-nado-action\" aria-label=\"Rouse Nado\">Nado</button>\n    </div>\n"
+PAIRED_CSS = "\n.thread-duo-still,.thread-duo-pose{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}\n.thread-duo-pose{opacity:0}\n.thread-buddy[data-linked-sprite] .thread-buddy-sprite::before,.thread-buddy[data-linked-sprite] .thread-buddy-sprite::after{animation:none!important}\n"
+PAIRED_JS = " const nadoAction=node(\"threadNadoAction\");\n let pairedGesture=false;\n nadoAction?.addEventListener(\"click\",()=>{\n  const still=node(\"threadDuoNeutral\"),pose=node(\"threadDuoFlinch\");\n  if(pairedGesture||typeof matchMedia!==\"function\"||matchMedia(\"(prefers-reduced-motion: reduce)\").matches\n   ||!pose?.complete||!pose.naturalWidth||![still,pose].every(el=>typeof el?.animate===\"function\"))return;\n  pairedGesture=true;\n  const a=still.animate([{opacity:0},{opacity:0}],{duration:180,iterations:1});\n  const b=pose.animate([{opacity:1},{opacity:1}],{duration:180,iterations:1});\n  Promise.allSettled([a.finished,b.finished]).then(()=>{pairedGesture=false;});\n });\n"
+
+
 def once(source, before, after):
     if source.count(before) != 1:
         raise ValueError("Unrecognized Workstation overlay anchor")
@@ -33,7 +38,10 @@ def validate_sprite(sprite):
         raise ValueError("Expected a small, nonanimated, transparent WebP sprite")
 
 
-def patch_frame(index, css, readiness, sprite=None):
+def patch_frame(index, css, readiness, sprite=None, flinch=None):
+    if flinch is not None:
+        validate_sprite(sprite)
+        validate_sprite(flinch)
     if "thread-framed" in index or "thread-framed" in css or "showFramedProgress" in readiness:
         raise ValueError("Frame already applied or partially staged")
     if 'id="chatThread"' not in index or 'id="readinessCard"' not in index:
@@ -53,10 +61,13 @@ def patch_frame(index, css, readiness, sprite=None):
                      '   <a href="#readinessCard">See local readiness</a>\n' + ZOOM_MARKUP)
         css += ZOOM_CSS + "\n.thread-buddy .thread-buddy-sprite{background:radial-gradient(ellipse closest-side,#9fb6d647,transparent 94%)}\n.thread-buddy-artwork{background:var(--thread-sprite) center/contain no-repeat,\n radial-gradient(ellipse closest-side,#a3b9dc5c,transparent 96%) center/100% 100% no-repeat}\n.thread-buddy-bubble{max-width:28ch;margin:0;padding:.36rem .6rem;border-radius:.7rem;\n border:1px solid var(--line);text-align:center;font-size:.85rem}\n@media(prefers-reduced-motion:no-preference){\n .thread-buddy[data-beat=\"active\"] .thread-buddy-sprite::after{animation:tato-ready .28s ease-out 1}\n .thread-buddy[data-beat=\"done\"] .thread-buddy-sprite::before{animation:nado-nod .26s ease-out 1}\n @keyframes tato-ready{45%{transform:translateY(-4px) rotate(3deg)}}\n @keyframes nado-nod{45%{transform:translateY(2px) rotate(-3deg)}}\n}\n"
         buddy = once(buddy, "  </summary>", '   <span class=\"thread-buddy-readout\">\n    <span id=\"threadBuddyLocalSummary\">Local: no verified check yet</span>\n    <span id=\"threadBuddyBridgeSummary\">Bridge: no current update</span>\n   </span>\n  </summary>')
+    if flinch is not None:
+        buddy = once(buddy, "    <div class=\"thread-buddy-artwork thread-duo-stage\">\n     <span id=\"threadNadoLayer\" class=\"thread-duo-layer thread-duo-nado\" aria-hidden=\"true\"></span>\n     <span id=\"threadTatoLayer\" class=\"thread-duo-layer thread-duo-tato\" aria-hidden=\"true\"></span>\n     <span id=\"threadNadoFlash\" class=\"thread-duo-flash\" aria-hidden=\"true\"></span>\n     <button id=\"threadNadoAction\" type=\"button\" class=\"thread-duo-nado-action\" aria-label=\"Rouse Nado\">Nado</button>\n    </div>\n", PAIRED_MARKUP)
+        buddy = once(buddy, 'id="threadBuddy"', 'id="threadBuddy" data-linked-sprite')
     index = once(index, chat_anchor, buddy + "\n" + chat_anchor)
     anchor = ' <div class="sidebar-title">Activity</div>'
     index = once(index, anchor, anchor + "\n" + MARKUP)
-    index = once(index, 'href="/style.css"', 'href="/style.css?frame=10"')
+    index = once(index, 'href="/style.css"', 'href="/style.css?frame=11"')
     index = once(index, 'src="/readiness.js"', 'src="/readiness.js?frame=5"')
     readiness = once(readiness, " function render(s){", HANDLER + " function render(s){")
     readiness = once(readiness, "  assertSnapshot(s);\n  snapshot=s;",
@@ -67,17 +78,22 @@ def patch_frame(index, css, readiness, sprite=None):
                      "  if(!enabled){clearTimeout(timer);snapshot=null;showFramedProgress(null);buttons();return;}")
     if sprite is not None:
         readiness = once(readiness, " function readinessReaction(s, labels){",
-                         CLICK_ART_JS + " function readinessReaction(s, labels){")
+                         (PAIRED_JS if flinch is not None else CLICK_ART_JS)
+                         + " function readinessReaction(s, labels){")
         css += CLICK_ART_CSS
+        if flinch is not None:
+            css += PAIRED_CSS
     return index, css.rstrip() + "\n" + CSS + "\n.thread-buddy summary{display:inline-flex;align-items:center;max-width:100%;gap:.55rem;text-align:left}\n.thread-buddy .thread-buddy-sprite{width:62px;height:52px;flex:0 0 auto}\n.thread-buddy-readout{display:grid;gap:.12rem;font-size:.75rem;line-height:1.2;min-width:0}\n.thread-buddy-readout strong{font-size:.85rem}\n", readiness
 
 
 
-def patch_sprite_server(server, sprite):
-    """Add one immutable local image route without changing the CSP."""
+def patch_sprite_server(server, sprite, flinch=None):
+    """Add allowlisted immutable local image routes without changing the CSP."""
     # Reuse sprite validation by checking the WebP header shape in a single helper.
     validate_sprite(sprite)
-    if '"/thread-duo.webp"' in server:
+    if flinch is not None:
+        validate_sprite(flinch)
+    if '"/thread-duo.webp"' in server or '"/thread-duo-flinch.webp"' in server:
         raise ValueError("Sprite route already staged")
     lines = [line for line in server.splitlines(keepends=True)
              if line.startswith('        elif path in {"/app.js"') and '"/readiness.js"' in line]
@@ -85,6 +101,9 @@ def patch_sprite_server(server, sprite):
         raise ValueError("Unrecognized Workstation static asset route")
     route = ('        elif path == "/thread-duo.webp":\n'
              '            self.send_body(200, bytes.fromhex("' + sprite.hex() + '"), "image/webp")\n')
+    if flinch is not None:
+        route += ('        elif path == "/thread-duo-flinch.webp":\n'
+                  '            self.send_body(200, bytes.fromhex("' + flinch.hex() + '"), "image/webp")\n')
     return once(server, lines[0], route + lines[0])
 
 
@@ -93,17 +112,23 @@ def main():
     parser.add_argument("source", type=Path)
     parser.add_argument("candidate", type=Path, help="New directory; existing directories are rejected")
     parser.add_argument("--sprite", type=Path, help="Optional small transparent WebP")
+    parser.add_argument("--flinch-sprite", type=Path, help="Optional complete linked-art reaction pose")
     a = parser.parse_args()
     names = ("index.html", "style.css", "readiness.js")
     sprite = None
     if a.sprite:
         with a.sprite.open("rb") as file:
             sprite = file.read(12289)
-    outputs = patch_frame(*(a.source.joinpath(n).read_text(encoding="utf-8") for n in names), sprite=sprite)
+    flinch = None
+    if a.flinch_sprite:
+        with a.flinch_sprite.open("rb") as file:
+            flinch = file.read(12289)
+    outputs = patch_frame(*(a.source.joinpath(n).read_text(encoding="utf-8") for n in names),
+                          sprite=sprite, flinch=flinch)
     if sprite is not None:
         server = a.source.joinpath("server.py").read_text(encoding="utf-8")
         names += ("server.py",)
-        outputs += (patch_sprite_server(server, sprite),)
+        outputs += (patch_sprite_server(server, sprite, flinch),)
     a.candidate.mkdir(exist_ok=False)
     for name, value in zip(names, outputs, strict=True):
         a.candidate.joinpath(name).write_text(value, encoding="utf-8", newline="\n")
