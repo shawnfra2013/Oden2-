@@ -44,9 +44,11 @@ def validate_snapshot(raw, now):
                 or not isinstance(receipt["id"], str)
                 or not re.fullmatch(r"[1-9][0-9]{0,19}", receipt["id"])
                 or type(receipt["at"]) is not int or not 0 < receipt["at"] <= raw["observed_at"] + 5
-                or not any(job["run_id"] == receipt["run_id"]
-                           and job["state"] in {"completed", "failed"} for job in jobs)):
+                or not isinstance(receipt["run_id"], str)):
             raise ValueError("Invalid activity receipt")
+        matched = [job for job in jobs if job["run_id"] == receipt["run_id"]]
+        if len(matched) != 1 or matched[0]["state"] not in {"completed", "failed"}:
+            raise ValueError("Activity receipt must match exactly one job in a terminal state")
     if age > MAX_AGE:
         # A past receipt proves historical evidence, never current queue counts.
         return {"state": "stale", "observed_at": raw["observed_at"], "receipt": receipt}
