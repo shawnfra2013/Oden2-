@@ -67,7 +67,7 @@ def patch_frame(index, css, readiness, sprite=None, flinch=None):
     index = once(index, chat_anchor, buddy + "\n" + chat_anchor)
     anchor = ' <div class="sidebar-title">Activity</div>'
     index = once(index, anchor, anchor + "\n" + MARKUP)
-    index = once(index, 'href="/style.css"', 'href="/style.css?frame=11"')
+    index = once(index, 'href="/style.css"', 'href="/style.css?frame=12"')
     index = once(index, 'src="/readiness.js"', 'src="/readiness.js?frame=5"')
     readiness = once(readiness, " function render(s){", HANDLER + " function render(s){")
     readiness = once(readiness, "  assertSnapshot(s);\n  snapshot=s;",
@@ -83,7 +83,7 @@ def patch_frame(index, css, readiness, sprite=None, flinch=None):
         css += CLICK_ART_CSS
         if flinch is not None:
             css += PAIRED_CSS
-    return index, css.rstrip() + "\n" + CSS + "\n.thread-buddy summary{display:inline-flex;align-items:center;max-width:100%;gap:.55rem;text-align:left}\n.thread-buddy .thread-buddy-sprite{width:62px;height:52px;flex:0 0 auto}\n.thread-buddy-readout{display:grid;gap:.12rem;font-size:.75rem;line-height:1.2;min-width:0}\n.thread-buddy-readout strong{font-size:.85rem}\n", readiness
+    return index, css.rstrip() + "\n" + CSS + "\n.thread-buddy summary{display:inline-flex;align-items:center;max-width:100%;gap:.55rem;text-align:left}\n.thread-buddy .thread-buddy-sprite{width:88px;height:76px;flex:0 0 auto}\n.thread-buddy-readout{display:grid;gap:.12rem;font-size:.75rem;line-height:1.2;min-width:0}\n.thread-buddy-readout strong{font-size:.85rem}\n@media(min-width:900px) and (min-height:680px){.thread-buddy[data-linked-sprite] .thread-buddy-sprite{width:168px;height:144px}}\n", readiness
 
 
 
