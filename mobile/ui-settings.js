@@ -60,10 +60,10 @@
         local_options:{reference:"",quick:true}});
       const raw = response.answer.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
       let proposed;
-      try { proposed = JSON.parse(raw); } catch { throw Error("Odin did not return valid settings. Your draft is still available."); }
+      try { proposed = JSON.parse(raw); } catch { throw Error("The model did not return valid settings. Your draft is still available."); }
       if (!proposed || typeof proposed.heading !== "string" || !/^[\p{L}\p{N}_ .!?'-]{0,48}$/u.test(proposed.heading) ||
           !["original","teal","gold"].includes(proposed.accent) || !["standard","large"].includes(proposed.size))
-        throw Error("Odin returned an unsupported setting. Your draft is still available.");
+        throw Error("The model returned an unsupported setting. Your draft is still available.");
       fill(proposed); status("Model suggestion ready. Review the preview before approving.");
     } catch(e) {status(e.message);} finally {busy=false;}
   };
