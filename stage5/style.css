@@ -59,3 +59,9 @@ header nav a {
 .thread-buddy[data-linked-sprite] .thread-buddy-sprite[data-reply-acting]::before,
 .thread-buddy[data-linked-sprite] .thread-buddy-sprite[data-reply-acting]::after{content:none!important}
 .thread-reply-pose{display:block;position:absolute;left:50%;top:0;height:100%;width:auto;aspect-ratio:1;transform:translateX(-50%);pointer-events:none}
+
+/* Pause mascot motion without hiding artwork, controls, or status. */
+html[data-thread-mascot-motion="off"] .thread-buddy,
+html[data-thread-mascot-motion="off"] .thread-buddy *,
+html[data-thread-mascot-motion="off"] .thread-buddy *::before,
+html[data-thread-mascot-motion="off"] .thread-buddy *::after{animation:none!important;transition:none!important}
