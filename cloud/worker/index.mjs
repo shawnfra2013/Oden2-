@@ -42,13 +42,19 @@ export default {
     let reply;
     try {
       reply = await env.AI.run(model, {
-        prompt: "Reply with exactly THREAD_OK and nothing else.",
-        max_tokens: 32, temperature: 0, stream: false,
+        messages: [{ role: "user", content: "What is 2 + 3? Reply with just the number." }],
+        max_tokens: 32, temperature: 0.1, stream: false,
       });
     } catch {
       return json(503, { status: "FAIL", reason: "provider_unavailable" });
     }
-    if (typeof reply?.response !== "string" || reply.response.trim() !== "THREAD_OK") {
+    let answer = reply?.response;
+    if (reply && Object.hasOwn(reply, "choices")) {
+      const choice = Array.isArray(reply.choices) && reply.choices.length === 1
+        ? reply.choices[0] : null;
+      answer = choice?.finish_reason === "stop" ? choice.message?.content : null;
+    }
+    if (typeof answer !== "string" || answer.trim() !== "5") {
       return json(502, { status: "FAIL", reason: "unexpected_reply" });
     }
     return json(200, { status: "PASS", provider: "workers_ai_binding", model });

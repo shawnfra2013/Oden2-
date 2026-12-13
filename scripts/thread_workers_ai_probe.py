@@ -7,7 +7,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 MODEL = "@cf/ibm-granite/granite-4.0-h-micro"
-PROMPT = "Reply with exactly THREAD_OK and nothing else."
+PROMPT = "What is 2 + 3? Reply with just the number."
 MAX_BYTES = 65536
 MAX_TOKENS = 32
 TIMEOUT_SECONDS = 12
@@ -45,8 +45,8 @@ def run(env):
 
     request = Request(
         f"https://api.cloudflare.com/client/v4/accounts/{account}/ai/run/{MODEL}",
-        data=json.dumps({"prompt": PROMPT, "max_tokens": MAX_TOKENS,
-                         "temperature": 0, "stream": False}).encode(),
+        data=json.dumps({"messages": [{"role": "user", "content": PROMPT}],
+                         "max_tokens": MAX_TOKENS, "temperature": 0.1, "stream": False}).encode(),
         headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"},
         method="POST",
     )
@@ -74,9 +74,19 @@ def run(env):
     if data.get("success") is not True:
         raise ProbeError("provider_rejected")
     result = data.get("result")
-    if not isinstance(result, dict) or not isinstance(result.get("response"), str):
+    if not isinstance(result, dict):
         raise ProbeError("invalid_response")
-    if result["response"].strip() != "THREAD_OK":
+    answer = result.get("response")
+    if "choices" in result:
+        choices = result["choices"]
+        choice = choices[0] if isinstance(choices, list) and len(choices) == 1 else None
+        if not isinstance(choice, dict) or choice.get("finish_reason") != "stop":
+            raise ProbeError("incomplete_reply")
+        message = choice.get("message")
+        answer = message.get("content") if isinstance(message, dict) else None
+    if not isinstance(answer, str):
+        raise ProbeError("invalid_response")
+    if answer.strip() != "5":
         raise ProbeError("unexpected_reply")
 
     usage = result.get("usage")

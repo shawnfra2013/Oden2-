@@ -28,7 +28,7 @@ class WorkersAIProbeTests(unittest.TestCase):
     @patch.object(probe, "_send")
     def test_one_bounded_request_and_receipt(self, send):
         send.return_value = json.dumps({
-            "success": True, "result": {"response": " THREAD_OK\n",
+            "success": True, "result": {"response": " 5\n",
                                         "usage": {"prompt_tokens": 28, "completion_tokens": 4}}
         }).encode()
         receipt = probe.run(ENV)
@@ -41,10 +41,25 @@ class WorkersAIProbeTests(unittest.TestCase):
         payload = json.loads(request.data)
         self.assertEqual(payload["max_tokens"], 32)
         self.assertFalse(payload["stream"])
-        self.assertEqual(payload["prompt"], "Reply with exactly THREAD_OK and nothing else.")
+        self.assertEqual(payload["messages"], [{"role": "user",
+                                                "content": "What is 2 + 3? Reply with just the number."}])
         self.assertEqual(receipt["status"], "PASS")
         self.assertEqual(receipt["usage"], {"prompt_tokens": 28, "completion_tokens": 4})
         self.assertNotIn(ENV["CLOUDFLARE_AUTH_TOKEN"], str(receipt))
+
+    @patch.object(probe, "_send")
+    def test_live_chat_completion_shape_must_finish_and_match(self, send):
+        def response(reason, text):
+            return json.dumps({"success": True, "result": {"choices": [
+                {"finish_reason": reason, "message": {"role": "assistant", "content": text}}
+            ]}}).encode()
+
+        send.return_value = response("stop", "5")
+        self.assertEqual(probe.run(ENV)["status"], "PASS")
+        for reason, reply in (("length", "5"), ("stop", "4")):
+            send.return_value = response(reason, reply)
+            with self.assertRaises(probe.ProbeError):
+                probe.run(ENV)
 
     @patch.object(probe, "_send")
     def test_errors_do_not_retry_or_leak(self, send):

@@ -6,7 +6,8 @@
 [one-request probe](THREAD_WORKERS_AI.md). Offline tests cover the expected
 response, blocked config, redirection, and failed requests. The alternative
 private Worker uses a native AI binding, independent of any device and REST
-token. Both live paths are unverified. No chat, bridge routing, or billing
+token. The REST model replied correctly to the synthetic test; the Worker
+and orchestration are still unverified. No chat, bridge routing, or billing
 changes are part of this pilot.
 
 **Updated:** November 23, 2026 (Central). This is the current human-reviewed checkpoint. Use [the timestamped snapshot workflow](https://github.com/shawnfra2013/Oden2-/actions/workflows/odin-project-snapshot.yml) and the actual GitHub main SHA for subsequent sessions. Historical material is not a deployment guide.

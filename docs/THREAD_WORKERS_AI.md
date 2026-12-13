@@ -16,12 +16,12 @@ to Cloudflare. It does not deploy a Worker or enable automatic requests.
    an operator assertion, not an API proof of the plan. Do not upgrade or
    attach AI Gateway billing for the pilot.
 3. Run `python -B -m scripts.thread_workers_ai_probe --run` from this checkout.
-   The request is a synthetic marker to IBM Granite 4.0 H Micro, at most 32
+   The request is a synthetic arithmetic check to IBM Granite 4.0 H Micro, at most 32
    output tokens. At the published rates, even 256 input tokens plus 32 output
    tokens is about 0.72 of the 10,000 free Neurons per day. No retry, redirect
    or fallback is permitted.
 4. Record UTC time, checkout revision, and the sanitized receipt in issue #220.
-   Only a real exact-marker response is a live PASS. Missing usage is unknown,
+   Only a real, complete response of `5` is a PASS for this probe. Missing usage is unknown,
    not zero. Fixture tests are not live evidence. Do not enable general chat,
    background inference or bridge routing based on fixtures alone.
 
@@ -56,3 +56,13 @@ calls, account credentials, or task execution are necessary.
 
 [AI binding documentation](https://developers.cloudflare.com/workers-ai/configuration/bindings/)
 · [Endpoint permissions](https://developers.cloudflare.com/api/ai/methods/run-model/)
+
+
+## Observed provider response
+
+On December 13, a real Free-tier REST request returned `5` to the synthetic
+question, reporting 44 input tokens and 2 output tokens. The observed output
+was `choices[0].message.content` with `finish_reason=stop`, not the
+`response` field in the model docs. The probe accepts the documented direct
+text or a single completed chat choice and rejects wrong or truncated
+answers. This REST result is not a live Worker or GitHub orchestration result.

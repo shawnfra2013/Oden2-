@@ -7,7 +7,7 @@ const makeRequest = (path, options = {}) => new Request("https://thread.example"
   method: "POST", headers: { Authorization: "Bearer " + key }, ...options,
 });
 
-function fixture(reply = { response: "THREAD_OK" }) {
+function fixture(reply = { response: "5" }) {
   const calls = [];
   const env = {
     THREAD_FREE_PILOT: "1", THREAD_PROBE_SECRET: key,
@@ -40,7 +40,7 @@ test("only POST /probe with no body or query can trigger the binding", async () 
 });
 
 test("one binding call with fixed synthetic data and a small output cap", async () => {
-  const { calls, env } = fixture({ response: " THREAD_OK\n", unused: "private" });
+  const { calls, env } = fixture({ response: " 5\n", unused: "private" });
   const res = await worker.fetch(makeRequest("/probe"), env);
   assert.equal(res.status, 200);
   assert.equal(res.headers.get("Cache-Control"), "no-store");
@@ -50,8 +50,8 @@ test("one binding call with fixed synthetic data and a small output cap", async 
   });
   assert.deepEqual(calls, [[
     "@cf/ibm-granite/granite-4.0-h-micro",
-    { prompt: "Reply with exactly THREAD_OK and nothing else.", max_tokens: 32,
-      temperature: 0, stream: false },
+    { messages: [{ role: "user", content: "What is 2 + 3? Reply with just the number." }],
+      max_tokens: 32, temperature: 0.1, stream: false },
   ]]);
 });
 
@@ -68,5 +68,14 @@ test("a wrong reply or rejected binding is visible, sanitized, and not retried",
   assert.equal(calls.length, 2);
   delete env.AI;
   assert.equal((await worker.fetch(makeRequest("/probe"), env)).status, 503);
+  assert.equal(calls.length, 2);
+});
+
+test("live chat completion shape requires a complete answer", async () => {
+  const choices = [{ finish_reason: "stop", message: { role: "assistant", content: "5" } }];
+  const { calls, env } = fixture({ choices });
+  assert.equal((await worker.fetch(makeRequest("/probe"), env)).status, 200);
+  choices[0].finish_reason = "length";
+  assert.equal((await worker.fetch(makeRequest("/probe"), env)).status, 502);
   assert.equal(calls.length, 2);
 });
