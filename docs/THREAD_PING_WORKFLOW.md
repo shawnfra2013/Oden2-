@@ -32,6 +32,15 @@ Create the expected notification record with the durable job or wait transition.
 
 A scheduled status read is a fallback. It can resume work or detect a missed notice, but it is not a push or proof of delivery. If receipt support does not exist in the channel, say so and leave delivery unverified.
 
+## Gates for any route that consumes the receipt log
+
+- **Delivery:** a timeout, send acceptance, unrelated job, or scheduled poll cannot pass delivery. Label late, skipped and overdue evidence separately.
+- **Action:** an FYI has no required reply. If the underlying handoff requires action, delivery never satisfies that gate; require separate matched action evidence.
+- **Release claim:** neither delivery nor action proves job completion. Continue independent work while awaiting a notification; do not mark the dependent handoff green without the corresponding proof.
+- **Replay:** resend no work merely because the receipt was replayed. The same committed acknowledgment can be read without holding a writer lock; conflicting evidence fails closed.
+
+The source gates run on the private receipt ledger only after its caller has authenticated and matched the canonical job. A route doesn't enforce them in production until it is wired and its intended recipient has been observed.
+
 ## Prove before calling it live
 
 For each route, use one approved, bounded job and match its actual wait or handoff, event, intended recipient, observed delivery, and terminal outcome. Separately test a wrong job and revision, duplicate, unavailable route, a required action with no follow-through, and late recovery. A successful source test is not a live transport test. Log test type, target, exact revision, observation time, outcome, and next action. Do not re-send an old job or run a paid model just to get a green result.
