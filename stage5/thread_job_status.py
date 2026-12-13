@@ -21,8 +21,8 @@ def validate_snapshot(raw, now):
             or not isinstance(raw["jobs"], list) or len(raw["jobs"]) > 20):
         raise ValueError("Invalid status snapshot")
     age = now - raw["observed_at"]
-    if not -5 <= age <= MAX_AGE:
-        return {"state": "stale"} if age > MAX_AGE else {"state": "unavailable"}
+    if age < -5:
+        return {"state": "unavailable"}
     counts = dict.fromkeys(STATES, 0)
     seen = set()
     jobs = []
@@ -47,6 +47,9 @@ def validate_snapshot(raw, now):
                 or not any(job["run_id"] == receipt["run_id"]
                            and job["state"] in {"completed", "failed"} for job in jobs)):
             raise ValueError("Invalid activity receipt")
+    if age > MAX_AGE:
+        # A past receipt proves historical evidence, never current queue counts.
+        return {"state": "stale", "observed_at": raw["observed_at"], "receipt": receipt}
     return {"state": "fresh", "observed_at": raw["observed_at"], "counts": counts,
             "jobs": jobs, "receipt": receipt}
 
