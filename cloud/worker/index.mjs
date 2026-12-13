@@ -9,6 +9,15 @@ function json(code, value, extra = {}) {
   } });
 }
 
+function receipt(code, value) {
+  const result = { ...value, receipt_id: crypto.randomUUID() };
+  console.log(JSON.stringify({
+    event: "thread_worker_probe", status: result.status, receipt_id: result.receipt_id,
+    ...(result.reason ? { reason: result.reason } : {}),
+  }));
+  return json(code, result);
+}
+
 async function matches(a, b) {
   const [left, right] = await Promise.all([a, b].map(async (value) =>
     new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(value)))
@@ -36,7 +45,7 @@ export default {
     }
     if (req.body !== null) return json(400, { status: "BLOCKED", reason: "body_not_allowed" });
     if (typeof env.AI?.run !== "function") {
-      return json(503, { status: "BLOCKED", reason: "binding_missing" });
+      return receipt(503, { status: "BLOCKED", reason: "binding_missing" });
     }
 
     let reply;
@@ -46,7 +55,7 @@ export default {
         max_tokens: 32, temperature: 0.1, stream: false,
       });
     } catch {
-      return json(503, { status: "FAIL", reason: "provider_unavailable" });
+      return receipt(503, { status: "FAIL", reason: "provider_unavailable" });
     }
     let answer = reply?.response;
     if (reply && Object.hasOwn(reply, "choices")) {
@@ -55,8 +64,8 @@ export default {
       answer = choice?.finish_reason === "stop" ? choice.message?.content : null;
     }
     if (typeof answer !== "string" || answer.trim() !== "5") {
-      return json(502, { status: "FAIL", reason: "unexpected_reply" });
+      return receipt(502, { status: "FAIL", reason: "unexpected_reply" });
     }
-    return json(200, { status: "PASS", provider: "workers_ai_binding", model });
+    return receipt(200, { status: "PASS", provider: "workers_ai_binding", model });
   },
 };

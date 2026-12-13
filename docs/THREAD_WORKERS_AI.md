@@ -66,3 +66,15 @@ was `choices[0].message.content` with `finish_reason=stop`, not the
 `response` field in the model docs. The probe accepts the documented direct
 text or a single completed chat choice and rejects wrong or truncated
 answers. This REST result is not a live Worker or GitHub orchestration result.
+
+
+## Probe receipts and logs
+
+Once the logging revision is deployed, a request that passes the guard logs
+one record containing its generated receipt ID, status, and fixed reason
+if relevant. The same ID appears in the HTTP response. The handler never
+logs authorization, prompts, provider messages, or raw exceptions. Unauthenticated
+and malformed requests are not logged by the handler. Worker invocation
+logging and traces are off for this short pilot. If ingress never reaches the
+Worker, expect no application receipt; diagnose that separately rather than
+reporting that the logs prove zero failures.

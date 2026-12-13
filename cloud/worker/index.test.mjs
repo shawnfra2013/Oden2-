@@ -45,7 +45,9 @@ test("one binding call with fixed synthetic data and a small output cap", async 
   assert.equal(res.status, 200);
   assert.equal(res.headers.get("Cache-Control"), "no-store");
   assert.equal(res.headers.get("Access-Control-Allow-Origin"), null);
-  assert.deepEqual(await res.json(), {
+  const { receipt_id, ...result } = await res.json();
+  assert.match(receipt_id, /^[0-9a-f-]{36}$/);
+  assert.deepEqual(result, {
     status: "PASS", provider: "workers_ai_binding", model: "@cf/ibm-granite/granite-4.0-h-micro",
   });
   assert.deepEqual(calls, [[
@@ -64,7 +66,9 @@ test("a wrong reply or rejected binding is visible, sanitized, and not retried",
   env.AI.run = async () => { calls.push([]); throw new Error("private exception"); };
   const failed = await worker.fetch(makeRequest("/probe"), env);
   assert.equal(failed.status, 503);
-  assert.deepEqual(await failed.json(), { status: "FAIL", reason: "provider_unavailable" });
+  const { receipt_id, ...failure } = await failed.json();
+  assert.match(receipt_id, /^[0-9a-f-]{36}$/);
+  assert.deepEqual(failure, { status: "FAIL", reason: "provider_unavailable" });
   assert.equal(calls.length, 2);
   delete env.AI;
   assert.equal((await worker.fetch(makeRequest("/probe"), env)).status, 503);
@@ -78,4 +82,21 @@ test("live chat completion shape requires a complete answer", async () => {
   choices[0].finish_reason = "length";
   assert.equal((await worker.fetch(makeRequest("/probe"), env)).status, 502);
   assert.equal(calls.length, 2);
+});
+
+test("authorized failure logs a sanitized receipt; denied traffic does not", async (t) => {
+  const { env } = fixture();
+  const log = t.mock.method(console, "log", () => {});
+  await worker.fetch(makeRequest("/probe", { headers: {} }), env);
+  assert.equal(log.mock.callCount(), 0);
+  env.AI.run = async () => { throw new Error("private-error"); };
+  const response = await worker.fetch(makeRequest("/probe"), env);
+  assert.equal(response.status, 503);
+  const receipt = await response.json();
+  assert.match(receipt.receipt_id, /^[0-9a-f-]{36}$/);
+  assert.equal(log.mock.callCount(), 1);
+  assert.deepEqual(JSON.parse(log.mock.calls[0].arguments[0]), {
+    event: "thread_worker_probe", status: "FAIL", reason: "provider_unavailable",
+    receipt_id: receipt.receipt_id,
+  });
 });

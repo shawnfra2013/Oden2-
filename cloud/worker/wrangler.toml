@@ -9,3 +9,14 @@ THREAD_FREE_PILOT = "0"
 
 [ai]
 binding = "AI"
+
+[observability]
+enabled = true
+redact_query_string = true
+
+[observability.logs]
+enabled = true
+invocation_logs = false
+
+[observability.traces]
+enabled = false
