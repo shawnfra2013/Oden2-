@@ -186,7 +186,7 @@ with sync_playwright() as w:
     page.click("#forgetNote")
     page.reload()
     assert page.input_value("#note") == ""
-    page.locator("summary", has_text="Look up Odin code").click()
+    page.locator("summary", has_text="Look up Thread code").click()
     page.fill("#symbol", "local_settings")
     page.click("#lookup")
     page.locator("#sourceMatches button").first.click()

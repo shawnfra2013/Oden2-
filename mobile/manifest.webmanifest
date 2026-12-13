@@ -1,6 +1,6 @@
 {
-  "name": "Odin AI Control Center",
-  "short_name": "Odin",
+  "name": "Thread Mobile",
+  "short_name": "Thread",
   "description": "Verified Odin 2 workstation activity, responses and GitHub status",
   "start_url": "/",
   "scope": "/",
