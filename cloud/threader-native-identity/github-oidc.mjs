@@ -66,17 +66,21 @@ export async function verifyGitHubRun(token, pin, {
         || header.kid.length > 160 || (header.typ !== undefined && header.typ !== "JWT")
         || Object.keys(header).some((k) => !["alg", "kid", "typ", "x5t", "x5t#S256"].includes(k))) return null;
     const c = JSON.parse(utf8.decode(decode(p)));
-    const ref = "refs/heads/main";
+    const proof = pin.stageProof === true;
+    if (proof && pin.workflow !== ".github/workflows/threader-native-wake-proof.yml") return null;
+    const ref = proof ? "refs/heads/dev/thread-receipt-wake" : "refs/heads/main";
+    const [owner, repo] = pin.repository.split("/");
+    const subjects = ["repo:" + pin.repository + ":ref:" + ref,
+      "repo:" + owner + "@" + pin.ownerId + "/" + repo + "@" + pin.repositoryId + ":ref:" + ref];
     const expected = {
       iss: issuer, aud: "threader:staging:source-check:" + pin.runId + ":" + pin.sourceRevision,
-      sub: "repo:" + pin.repository + ":ref:" + ref,
       repository: pin.repository, repository_id: pin.repositoryId, repository_owner_id: pin.ownerId,
       repository_visibility: "private", actor_id: pin.actorId, ref, ref_type: "branch",
-      event_name: "workflow_dispatch", run_attempt: "1", run_id: pin.runId,
+      event_name: proof ? "push" : "workflow_dispatch", run_attempt: "1", run_id: pin.runId,
       sha: pin.workflowSha, workflow_sha: pin.workflowSha, workflow_ref: pin.repository + "/" + pin.workflow + "@" + ref,
       runner_environment: "github-hosted",
     };
-    if (!c || Object.entries(expected).some(([k, v]) => c[k] !== v)
+    if (!c || !subjects.includes(c.sub) || Object.entries(expected).some(([k, v]) => c[k] !== v)
         || ![c.iat, c.nbf, c.exp].every(Number.isSafeInteger)
         || c.iat > now || c.nbf > now || c.exp <= now
         || c.exp <= c.iat || c.exp <= c.nbf || c.exp - c.iat > 600 || now - c.iat > 600

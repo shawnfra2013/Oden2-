@@ -72,3 +72,15 @@ test("concurrent valid claims produce one admitted run, and duplicate JWKS keys 
     fetchKeys: async () => Response.json({ keys: [key, key] }),
   }), null);
 });
+
+test("isolated proof branch accepts GitHub's immutable subject and denies other branch or event", async () => {
+  const workflow = ".github/workflows/threader-native-wake-proof.yml";
+  const ref = "refs/heads/dev/thread-receipt-wake";
+  const p = { ...pin, stageProof: true, workflow };
+  const c = { ...claims, ref, event_name: "push", workflow_ref: pin.repository + "/" + workflow + "@" + ref,
+    sub: "repo:owner@456/private-bridge@123:ref:" + ref };
+  assert.ok(await verifyGitHubRun(token(c), p, options()));
+  assert.equal(await verifyGitHubRun(token(c), { ...p, stageProof: false }, options()), null);
+  assert.equal(await verifyGitHubRun(token({ ...c, sub: "repo:owner@999/private-bridge@123:ref:" + ref }), p, options()), null);
+  assert.equal(await verifyGitHubRun(token({ ...c, event_name: "workflow_dispatch" }), p, options()), null);
+});

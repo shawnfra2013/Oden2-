@@ -27,3 +27,14 @@ test with `id-token: write` only on the specific job. Match the accepted proof
 to the intended run and result, then verify a wrong run and a replay are
 rejected. Keep all production and GitHub App permissions unchanged. This
 module is not wired to any runtime.
+
+## GitHub-only integration proof
+
+The isolated private proof branch may opt into the fixed staging workflow
+and push event. No other branch or workflow is admitted by that mode. Both
+GitHub default subject encodings are supported only when the independently
+pinned numeric repo and owner claims match. The integration runner requests
+one short-lived identity, checks the matching and wrong audience cases, then
+rejects a repeat claim before posting one private bot receipt. The receiver
+checks the exact workflow run and comment independently. This does not prove
+a Cloudflare deployment or durable cross-process claim in that runtime.
