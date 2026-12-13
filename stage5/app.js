@@ -112,6 +112,39 @@ function workstationStatusContext(){
   (allowedBridge.test(bridge)?bridge:"Bridge: no fresh update")+"\n"+
   "A local check does not verify a bridge ping. Do not claim to start work or send notifications.";
 }
+function createThreadPromptTracker(panel, character){
+ let waiting=0,replies=0,errors=0,sequence=0,current=null,motionTimer;
+ function show(phase){
+  if(panel)panel.textContent="This tab: "+waiting+" waiting · "+replies+" replies · "+errors+" errors";
+  clearTimeout(motionTimer);
+  if(!character)return;
+  if(typeof matchMedia==="function"&&matchMedia("(prefers-reduced-motion: reduce)").matches){
+   delete character.dataset.promptPhase;
+   return;
+  }
+  character.dataset.promptPhase=phase;
+  if(phase!=="waiting")motionTimer=setTimeout(()=>{
+   if(character.dataset.promptPhase===phase)delete character.dataset.promptPhase;
+  },850);
+ }
+ return {
+  begin(){
+   if(current!==null)return null;
+   current=++sequence;
+   waiting=1;
+   show("waiting");
+   return current;
+  },
+  finish(id,outcome){
+   if(id===null||current!==id)return;
+   current=null;
+   waiting=0;
+   if(outcome==="reply") replies++; else errors++;
+   show(outcome==="reply"?"reply":"error");
+  }
+ };
+}
+const threadPromptTracker=createThreadPromptTracker(el("threadPromptTicker"),el("threadBuddy"));
 el("send").addEventListener("click",async()=>{
  const message=el("message").value.trim();
  if(!message||sending||!aiReady||!activeProvider)return;
@@ -119,6 +152,7 @@ el("send").addEventListener("click",async()=>{
  el("send").disabled=true;
  el("newChat").disabled=true;
  el("chatStatus").textContent="Waiting for AI response...";
+ let promptTurn=null;
  try{
   const body={message,conversation_id:conversationId,expected_provider:activeProvider};
   if(!el("localOptions").hidden){
@@ -128,6 +162,7 @@ el("send").addEventListener("click",async()=>{
    if(noteSize(reference)>1600)throw Error("Shorten the project excerpt or uncheck Workstation status.");
    body.local_options={reference,quick:el("quick").checked};
   }
+  promptTurn=threadPromptTracker.begin();
   const response=await fetch("/api/chat",{
    method:"POST",
    headers:{"Content-Type":"application/json","X-Odin-Request":"chat"},
@@ -145,12 +180,15 @@ el("send").addEventListener("click",async()=>{
    }
    throw Error(result.error||"Request failed");
   }
+  if(typeof result.answer!=="string"||!result.answer.trim())throw Error("No reply was returned.");
   selectConversation(result.conversation_id);
   if(el("includeWorkstationStatus"))el("includeWorkstationStatus").checked=false;
   el("answer").textContent=result.answer;
   el("chatStatus").textContent="Response received · Unverified · "+
    (result.persisted?"Saved":"Not saved")+" · "+(result.elapsed_ms/1000).toFixed(1)+" s";
+  threadPromptTracker.finish(promptTurn,"reply");
  }catch(e){
+  threadPromptTracker.finish(promptTurn,"error");
   if(e instanceof TypeError){aiReady=false;retry=setTimeout(refreshHealth,1000);}
   el("chatStatus").textContent=e.message;
  }finally{
