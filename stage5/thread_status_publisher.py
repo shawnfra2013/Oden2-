@@ -4,6 +4,7 @@ import json
 import os
 import re
 import tempfile
+from datetime import datetime
 import time
 from pathlib import Path
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -36,6 +37,7 @@ def build_status(run_id, release_sha, run, receipt, now):
         raise ValueError("Run does not match approved pilot identity")
     state = {"queued": "queued", "requested": "queued", "pending": "queued",
              "in_progress": "running"}.get(run.get("status"), "blocked")
+    log = None
     if run.get("status") == "completed" and isinstance(receipt, dict):
         result = {"success": "PASS", "failure": "FAIL"}.get(run.get("conclusion"))
         marker = f"threader-check-only:v2:{JOB}:{run_id}:{SOURCE_HEAD}:{result}"
@@ -43,9 +45,17 @@ def build_status(run_id, release_sha, run, receipt, now):
                 and receipt.get("body") == marker
                 and receipt.get("issue_url") == f"https://api.github.com/repos/{REPO}/issues/2"
                 and (receipt.get("user") or {}).get("login") == "github-actions[bot]"):
+            stamp = receipt.get("created_at")
+            if not isinstance(stamp, str) or not re.fullmatch(
+                    r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", stamp):
+                raise ValueError("Private receipt time missing")
+            seconds = int(datetime.fromisoformat(stamp).timestamp())
+            if not 0 < seconds <= now + 5:
+                raise ValueError("Private receipt time not verified")
+            log = {"id": str(receipt["id"]), "at": seconds, "run_id": run_id}
             state = "completed" if result == "PASS" else "failed"
     return {"schema": 1, "observed_at": now,
-            "jobs": [{"id": JOB, "state": state, "run_id": run_id}]}
+            "jobs": [{"id": JOB, "state": state, "run_id": run_id}], "receipt": log}
 
 
 class NoRedirect(HTTPRedirectHandler):
