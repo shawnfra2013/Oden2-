@@ -1,5 +1,7 @@
 # Thread supervised cloud job pilot
 
+For current rollout evidence across Cloudflare and device apps, see the [Thread release and app status handoff](HANDOFF.md#thread-release-and-app-status--december-13-2026).
+
 Refs [#220](https://github.com/shawnfra2013/Oden2-/issues/220).
 This is a separate dark-by-default Worker, not an update to the live inference
 pilot. It runs a fixed synthetic readiness contract and verifies its stored

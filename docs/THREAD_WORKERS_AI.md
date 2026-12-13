@@ -1,5 +1,7 @@
 # Thread: Workers AI pilot
 
+For current rollout evidence across Cloudflare and device apps, see the [Thread release and app status handoff](HANDOFF.md#thread-release-and-app-status--december-13-2026).
+
 Thread's existing providers remain unchanged. This pilot is a separate,
 operator-run smoke test. It does not send chat history, files, or bridge data
 to Cloudflare. It does not deploy a Worker or enable automatic requests.

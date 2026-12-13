@@ -13,6 +13,26 @@ job, discarded acknowledgment, replay reconciliation and two preserved
 receipts after rollback. Staging access is off. This is not general chat,
 production job deployment, autonomous execution, or proof of iPhone use.
 
+## Thread release and app status — December 13, 2026
+
+This is the cross-surface handoff for the current cloud and snapshot work.
+Earlier sections below are historical checkpoints, not current install claims.
+No desktop, handheld, or mobile deployment was made as part of this update.
+
+| Surface | Verified evidence | Still not verified or not changed |
+| --- | --- | --- |
+| GitHub source | [Draft #221](https://github.com/shawnfra2013/Oden2-/pull/221) at `5be2587decaddaf5077774d2f9d80df021ee2593` passed project, browser, and CodeQL checks. The additive snapshot format and offline freshness validator passed. | Not merged; the existing scheduled artifact is not proof of input to the new cloud job. Check real artifact provenance, revision, age, and content before using it. |
+| Cloudflare inference | The protected inference pilot [returned a real reply with a matching log](https://github.com/shawnfra2013/Oden2-/issues/220#issuecomment-7668624135). Active version `ba5461d5-910b-48cf-a474-3259d0634c88` was checked again on December 13; preview URLs are off. | Fixed probe only. No general chat, no new model default, no device dependency. |
+| Cloudflare supervised jobs | One fixed [private staging job](https://github.com/shawnfra2013/Oden2-/issues/220#issuecomment-7669617224) recovered from a discarded reply and preserved both receipts through rollback. The test route and previews were rechecked and are off. | Manual advancement was used; unattended execution, real snapshot consumption, and production use are not verified. |
+| Samsung Windows Workstation | Dated [local acceptance in #201](https://github.com/shawnfra2013/Oden2-/issues/201#issuecomment-7653213525) recorded a fixed readiness job completing with three ordered receipts. Use [Samsung's separate open-items register](https://github.com/shawnfra2013/Oden2-/pull/179) for Windows work. | No installation, fresh process check, or cloud-job integration was performed for #221. |
+| AYN Odin 2 handheld | The historical Termux mailbox receipts are documented below and in the [private mailbox runbook](ODIN_GITHUB_BRIDGE.md). This is a device path, not the cloud runtime. | No fresh handheld receipt or install was part of #221. |
+| iPhone | The separate iPhone-oriented local-chat Site is published with restricted access; hosting metadata was checked December 13. [Repository mobile guide](../mobile/README.md) covers a separate mobile surface. | No new publication, physical iPhone acceptance, or shared cloud-job status was verified for this release. |
+
+Source checks, staging evidence, installation and real target acceptance stay
+distinct. See [the evidence trail and staged roadmap](https://github.com/shawnfra2013/Oden2-/issues/220).
+Keep changes to the deployable artifacts and the table above synchronized on
+future approved releases. Do not copy private service URLs or credentials here.
+
 **Updated:** November 23, 2026 (Central). This is the current human-reviewed checkpoint. Use [the timestamped snapshot workflow](https://github.com/shawnfra2013/Oden2-/actions/workflows/odin-project-snapshot.yml) and the actual GitHub main SHA for subsequent sessions. Historical material is not a deployment guide.
 
 ## November 23 — Verified GitHub repair merges (source only)
