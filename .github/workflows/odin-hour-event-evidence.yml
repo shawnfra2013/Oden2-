@@ -14,7 +14,7 @@ jobs:
     timeout-minutes: 3
     steps:
       - name: Checkout trusted current main (never execute PR branch code)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: main
           persist-credentials: false
