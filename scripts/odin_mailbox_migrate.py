@@ -23,6 +23,7 @@ from pathlib import Path
 SHA = re.compile(r"[0-9a-f]{40}\Z")
 PID = re.compile(r"^run: .*: \(pid ([0-9]{1,9})\) [0-9]+s")
 PRIVATE_REMOTE = "git@github.com:shawnfra2013/Odin-private-bridge.git"
+PRIVATE_REMOTES = {PRIVATE_REMOTE, "git@github.com:shawnfra2013/Thread-Private-Bridge.git"}
 PENDING = (
     "pending-receipt.json",
     "pending-source-receipt.json",
@@ -114,7 +115,7 @@ def _private_state(state: Path) -> None:
         raise MigrationBlocked("Missing private outbox Git clone")
     if _git(outbox, "branch", "--show-current") != "odin-bridge-outbox":
         raise MigrationBlocked("Unexpected private outbox branch")
-    if _git(outbox, "remote", "get-url", "origin") != PRIVATE_REMOTE:
+    if _git(outbox, "remote", "get-url", "origin") not in PRIVATE_REMOTES:
         raise MigrationBlocked("Unexpected private outbox remote")
     if _git(outbox, "status", "--porcelain"):
         raise MigrationBlocked("Private outbox has pending file changes")

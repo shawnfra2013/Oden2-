@@ -1,6 +1,6 @@
 "use strict";
 const {protect} = require("../lib/access");
-const base = "https://api.github.com/repos/shawnfra2013/Odin-private-bridge/contents/bridge/";
+const base = "https://api.github.com/repositories/1464749309/contents/bridge/";
 const idPattern = /^[0-9a-f]{32}$/;
 const sealedPattern = /^[A-Za-z0-9+/]+={0,2}$/;
 module.exports = async function handler(req, res) {
@@ -13,7 +13,7 @@ module.exports = async function handler(req, res) {
   if (!token) return res.status(503).json({error:"Private mailbox unavailable"});
   const headers = {Authorization:"Bearer "+token, Accept:"application/vnd.github+json"};
   const get = (folder, branch) => fetch(base+folder+"/"+id+".json?ref="+branch, {
-    headers, signal:AbortSignal.timeout(8000)
+    headers, redirect:"error", signal:AbortSignal.timeout(8000)
   });
   try {
     if (keys === "id,sealed") {
@@ -22,7 +22,7 @@ module.exports = async function handler(req, res) {
       const now = Date.now();
       const stamp = t => new Date(t).toISOString().replace(/\.\d{3}Z$/, "Z");
       const content = {version:1, action:"encrypted_chat", id, sealed, created_at:stamp(now), expires_at:stamp(now+900000)};
-      const saved = await fetch(base+"requests/"+id+".json", {method:"PUT", headers,
+      const saved = await fetch(base+"requests/"+id+".json", {method:"PUT", headers, redirect:"error",
         body:JSON.stringify({branch:"odin-bridge-inbox",message:"Encrypted chat "+id,
           content:Buffer.from(JSON.stringify(content)).toString("base64")}),signal:AbortSignal.timeout(10000)});
       if (!saved.ok) {

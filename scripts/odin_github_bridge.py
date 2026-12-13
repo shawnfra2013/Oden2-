@@ -37,9 +37,12 @@ REQUEST_KEYS = {"version", "id", "action", "created_at", "expires_at"}
 ORIGINS = {
     "git@github.com:shawnfra2013/Oden2-.git",
     "https://github.com/shawnfra2013/Oden2-.git",
+    "git@github.com:shawnfra2013/Thread.git",
+    "https://github.com/shawnfra2013/Thread.git",
 }
 POLL_SECONDS = 60
 PRIVATE_ORIGIN = "git@github.com:shawnfra2013/Odin-private-bridge.git"
+PRIVATE_ORIGINS = {PRIVATE_ORIGIN, "git@github.com:shawnfra2013/Thread-Private-Bridge.git"}
 PRIVATE_ACTIONS = frozenset({"ping", "stage5_health", "staging_probe", "inference_probe", "encrypted_chat", "install_offline_model", "stage5_note_check", "stage5_source_check", "stage5_coding_review", "practice_next", "practice_followup", "regression_details", "review_feedback", "mailbox_audit", "mailbox_migration_preview", "full_sweep"})
 private_mailbox = False
 
@@ -177,6 +180,8 @@ def log(message):
 
 
 def ensure_outbox(origin):
+    if private_mailbox and origin not in PRIVATE_ORIGINS:
+        raise RuntimeError("Unexpected requested private outbox origin")
     if not (OUTBOX / ".git").is_dir():
         if OUTBOX.exists():
             raise RuntimeError("Outbox path exists but is not a Git clone")
@@ -190,7 +195,9 @@ def ensure_outbox(origin):
         git("config", "user.email", "odin-bridge@users.noreply.github.com", cwd=OUTBOX)
     if git("branch", "--show-current", cwd=OUTBOX) != OUTBOX_BRANCH:
         raise RuntimeError("Unexpected outbox branch")
-    if git("remote", "get-url", "origin", cwd=OUTBOX) != origin:
+    outbox_origin = git("remote", "get-url", "origin", cwd=OUTBOX)
+    allowed = PRIVATE_ORIGINS if private_mailbox else {origin}
+    if outbox_origin not in allowed:
         raise RuntimeError("Unexpected outbox origin")
     recover_pending_receipt()
     if private_mailbox:

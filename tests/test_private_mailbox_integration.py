@@ -38,7 +38,7 @@ class PrivateMailboxIntegrationTests(unittest.TestCase):
         state = self.root / "state"
         self.enterContext(patch.multiple(
             bridge, private_mailbox=True, STATE=state, OUTBOX=state / "outbox",
-            PRIVATE_ORIGIN=str(self.remote),
+            PRIVATE_ORIGIN=str(self.remote), PRIVATE_ORIGINS={str(self.remote)},
         ))
         self.enterContext(patch.object(bridge, "checked_origin", return_value=str(self.remote)))
         self.enterContext(patch.object(bridge, "mailbox_git_args", return_value=["git"]))
