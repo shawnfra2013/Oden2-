@@ -209,6 +209,15 @@ class Stage55Tests(unittest.TestCase):
                     self.assertIn("can’t do", result["answer"])
                     self.assertIn("fixture-model", result["answer"])
                     self.assertEqual(store.get_messages(result["conversation_id"])[0]["content"], q)
+                q = "what upgrades do you think will eve you best. .list 5"
+                payload = json.dumps({"message": q, "expected_provider": "local"})
+                status, raw = self.request("POST", "/api/chat", payload, headers)
+                result = json.loads(raw)
+                self.assertEqual(status, 200)
+                self.assertEqual(result["verification"], "workstation_report")
+                self.assertIn("Five proposed upgrades, not enabled features", result["answer"])
+                self.assertIn("not a chat restore test", result["answer"])
+                self.assertEqual(store.get_messages(result["conversation_id"])[0]["content"], q)
                 local.assert_not_called()
                 original = "Can you help me think through this?"
                 local.side_effect = None
