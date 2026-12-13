@@ -45,8 +45,15 @@ class Stage55Tests(unittest.TestCase):
         return status, content
 
     def test_interface_updated(self):
-        html = (server.ROOT / "index.html").read_text()
-        self.assertIn("<title>Odin AI Workstation</title>", html)
+        html = (server.ROOT / "index.html").read_text(encoding="utf-8")
+        for label in ("<title>Thread Workstation</title>", "<h1>Thread</h1>",
+                      'aria-label="Thread menu"', 'placeholder="Ask Thread..."',
+                      "Look up Thread code", "Clip for Thread",
+                      "Completed turns are saved in Thread Workstation."):
+            with self.subTest(label=label):
+                self.assertIn(label, html)
+        self.assertNotRegex(html, r"(?i)>[^<>]*\b(?:odin|oden)\b(?! 2\b)[^<>]*<")
+        self.assertIn("data-odin-chat-heading", html)
         self.assertIn('id="message"', html)
         self.assertIn('id="tasks"', html)
 
