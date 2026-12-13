@@ -129,3 +129,10 @@ model resubmits a write on its behalf.
 The journal also checks that alarm scheduling, durable flush and transactions
 are available before it accepts a new report. A wake consumed while the pilot
 is off does not automatically rearm when it is reopened.
+
+A terminal wake stores one versioned bridge event **in the same write** as the
+final report or confirmed unverified outcome. It carries only the event ID,
+job ID, revision, phase, receipt ID if present, and UTC time. Polling a waiting
+job, projecting an overdue state, or replaying a finished wake does not emit a
+new event. A future private relay can dedupe on event ID and read the report
+using the matching job ID. Persisting the event does not itself wake Dev.

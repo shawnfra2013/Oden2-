@@ -5,6 +5,14 @@ import { isCurrent, normalizeReceipt } from "./snapshot.mjs";
 const slot = "project-report";
 const maxWait = 5 * 60 * 1000;
 
+function terminalEvent(row, phase, receiptId, now) {
+  return {
+    schema: 1, type: "thread.report.terminal", event_id: row.job_id + ":terminal",
+    job_id: row.job_id, revision: row.revision, phase, receipt_id: receiptId,
+    at: new Date(now).toISOString(),
+  };
+}
+
 function read(storage) {
   const row = storage.sql.exec("SELECT payload FROM job WHERE id = ?", slot).toArray()[0];
   return row ? JSON.parse(row.payload) : null;
@@ -39,7 +47,8 @@ export async function wakeReport(storage, now = Date.now()) {
     const row = read(storage);
     if (row?.phase !== "waiting") return null;
     if (now >= row.deadline || !isCurrent(row.evidence, now)) {
-      const next = { ...row, phase: "unverified", reason: now >= row.deadline
+      const next = { ...row, phase: "unverified", event: terminalEvent(row, "unverified", null, now),
+        reason: now >= row.deadline
         ? "report_deadline_passed" : "snapshot_not_current" };
       storage.sql.exec("UPDATE job SET payload = ? WHERE id = ?", JSON.stringify(next), slot);
       return null;
@@ -58,7 +67,7 @@ export async function wakeReport(storage, now = Date.now()) {
     const result = { id: row.job_id + ":report", revision: row.revision,
       status: row.evidence.status, source_run_url: row.evidence.run_url };
     storage.sql.exec("UPDATE job SET payload = ? WHERE id = ?",
-      JSON.stringify({ ...row, phase: "done", result }), slot);
+      JSON.stringify({ ...row, phase: "done", result, event: terminalEvent(row, "done", result.id, now) }), slot);
   });
 }
 

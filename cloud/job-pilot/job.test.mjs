@@ -420,6 +420,7 @@ test("one Start yields one report despite an interrupted checkpoint and duplicat
       /restart/);
     assert.equal(reportStatus(j.storage, now).checkpoint, id + ":evidence");
     assert.equal(reportStatus(j.storage, now).result, null);
+    assert.equal(reportStatus(j.storage, now).event, undefined);
     j.close();
     j = open();
     const resumed = { ...j.storage, sync: async () => {} };
@@ -428,9 +429,24 @@ test("one Start yields one report despite an interrupted checkpoint and duplicat
     assert.equal(done.phase, "done");
     assert.deepEqual(done.result, { id: id + ":report", revision, status: "FAIL",
       source_run_url: latest_observation.run_url });
+    assert.deepEqual(done.event, { schema: 1, type: "thread.report.terminal", event_id: id + ":terminal",
+      job_id: id, revision, phase: "done", receipt_id: done.result.id, at: new Date(now + 1000).toISOString() });
     await wakeReport(resumed, now + 2000);
     assert.deepEqual(await (await request("GET")).json(), done);
     assert.equal((await request("POST", "?revision=" + "c".repeat(40))).status, 409);
     assert.equal(calls, 1);
   } finally { j.close(); }
+  const late = journal(t)();
+  try {
+    const storage = { ...late.storage, setAlarm: async () => {}, sync: async () => {} };
+    await startReport(storage, id, latest_observation, now);
+    assert.equal(reportStatus(storage, now + 300_000).event, undefined);
+    await runReportAlarm(storage, env, now + 300_000);
+    const expired = reportStatus(storage, now + 300_000);
+    assert.equal(expired.phase, "unverified");
+    assert.equal(expired.event.event_id, id + ":terminal");
+    assert.equal(expired.event.receipt_id, null);
+    await runReportAlarm(storage, env, now + 301_000);
+    assert.deepEqual(reportStatus(storage, now + 301_000), expired);
+  } finally { late.close(); }
 });
