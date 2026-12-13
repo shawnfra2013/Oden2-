@@ -2,6 +2,18 @@
 
 **Source of truth:** GitHub repository `shawnfra2013/Oden2-`, with exact revision, task/PR and evidence links. This document is an entry point for **human or agent retrieval**; its presence in Git does **not** mean the local Odin model automatically ingests or remembers it.
 
+## Current Thread scope and lessons (December 13, 2026)
+
+**Thread project, AYN Odin 2 hardware, and cloud/runtime scope.** Thread is the assistant software formerly called Odin. AYN Odin 2 is the Android handheld. GitHub is reviewed source; the protected Cloudflare inference pilot runs without the Samsung or handheld. The legacy Termux private mailbox serves device tasks and is not the cloud execution path. Samsung Windows, Android, and iPhone are distinct surfaces; do not infer installation, capabilities, or cross-device rollout from source checks. [Cloud evidence and next gate](https://github.com/shawnfra2013/Oden2-/issues/220#issuecomment-7668825352).
+
+**Cloudflare free-only evaluation.** Use the existing Workers Free scope and a Free-eligible model for an authorized, capped experiment. On quota or upgrade errors stop; no plan change, paid fallback, or extra billing access. Missing usage is unknown, not zero. Direct inference and local fixture tests are separate from live durable task execution.
+
+**Verified current receipt versus historical notes.** Match the current job ID and provenance before declaring completion. Present a runner-validated current receipt separately from untrusted memory. When a reply is lost, check the original receipt before repeating work. In the Granite development test it missed a matching receipt embedded in history; the revised evidence format accepted the matching case and rejected stale and wrong-job cases. [Failed attempt](https://github.com/shawnfra2013/Oden2-/issues/222#issuecomment-7669177469) and [follow-up](https://github.com/shawnfra2013/Oden2-/issues/222#issuecomment-7669182757) preserve the steps. Those cases were synthetic, not holdout, live recovery, or weight-training evidence.
+
+**Next acceptance gate.** Prove one bounded private cloud job can be interrupted and recovered with the same job ID, a matching durable result, and no repeated committed step. Keep one lesson per root cause with links to the full evidence trail. Do not start broader autonomous work based only on a draft or direct inference result.
+
+## Historical device mailbox and workflow
+
 **Latest verified canonical mailbox:** On November 23, 2026, the owner completed the guarded private-mailbox migration, preserving previous state. Fresh GitHub→Odin→GitHub receipts verified PID 9200, running canonical cwd, and a clean metadata audit. See [handoff](HANDOFF.md) and [private mailbox runbook](ODIN_GITHUB_BRIDGE.md). Migration is not an open TODO; model and phone acceptance remain separate.
 
 **Session read-first document:** [Working with Odin](WORK_WITH_ODIN.md) defines the ChatGPT ↔ GitHub ↔ Odin communication procedure, role boundaries, Codespaces/CI delegation, and receipt meanings. Load the current GitHub revision at startup. The user may separately copy a short pointer into ChatGPT Project instructions; files committed to Git do not automatically edit Project settings or account memory.
