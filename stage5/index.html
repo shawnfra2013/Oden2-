@@ -72,7 +72,16 @@
 <label>Exercises <select id="practiceSeries"><option value="baseline">Baseline</option><option value="followup">Targeted retests</option></select></label>
 <p id="practiceSummary" role="status"></p><ol id="practiceNotes"></ol></details>
 <pre id="tasks">Loading task counts...</pre>
-<p class="muted">Read-only historical and current queue counts.</p>
+<p class="muted">Local Workstation tasks only.</p>
+<section aria-labelledby="threadQueueHeading">
+  <h3 id="threadQueueHeading">Thread verification pilot</h3>
+  <p class="muted">One read-only check, not the full Thread queue.</p>
+  <p id="threadQueueStatus" role="status">Checking the private Thread feed…</p>
+  <button id="threadQueueRefresh" type="button">Refresh Thread status</button>
+  <ul id="threadQueueJobs"></ul>
+  <h4>Ping activity and next action</h4>
+  <p id="threadPingActivity" role="status">No current ping activity available.</p>
+</section>
 </section>
 <section class="card" id="session">
 <h2>Session Status</h2>
