@@ -2,7 +2,7 @@
   "name": "odin-control",
   "private": true,
   "version": "1.1.0",
-  "description": "Odin iPhone dashboard with optional encrypted device chat",
+  "description": "Thread Mobile for iPhone with optional encrypted device chat",
   "scripts": {"start": "node server.js"},
   "dependencies": {
     "redis": "4.7.1"
