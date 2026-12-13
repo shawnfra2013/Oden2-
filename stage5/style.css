@@ -43,3 +43,12 @@ header nav a {
  @keyframes thread-build-nod{42%{transform:translateY(-6px)}65%{transform:translateY(2px)}}
  @keyframes thread-build-flinch{32%{transform:translateX(-5px) rotate(-3deg)}}
 }
+
+@media(prefers-reduced-motion:no-preference){
+ .thread-buddy[data-prompt-phase="waiting"] .thread-buddy-sprite{animation:thread-prompt-waiting 1000ms ease-in-out infinite!important}
+ .thread-buddy[data-prompt-phase="reply"] .thread-buddy-sprite{animation:thread-prompt-reply 780ms ease-out 1!important}
+ .thread-buddy[data-prompt-phase="error"] .thread-buddy-sprite{animation:thread-prompt-error 460ms ease-out 1!important}
+ @keyframes thread-prompt-waiting{50%{transform:translateY(-3px) rotate(1deg)}}
+ @keyframes thread-prompt-reply{40%{transform:translateY(-6px)}70%{transform:translateY(2px)}}
+ @keyframes thread-prompt-error{40%{transform:translateX(-4px) rotate(-2deg)}}
+}
