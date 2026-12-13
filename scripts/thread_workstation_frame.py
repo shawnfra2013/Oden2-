@@ -10,7 +10,11 @@ HANDLER = " function readinessReaction(s, labels){\n  if(!s||s.state===\"idle\")
 
 
 ZOOM_CSS = "\n.thread-buddy-enlarge,.thread-buddy-zoom{display:none}\n@supports selector(:popover-open){\n .thread-buddy[open] .thread-buddy-enlarge{display:inline-block}\n .thread-buddy-zoom:popover-open{display:grid;justify-items:center;gap:.5rem;padding:.8rem;\n  max-width:calc(100vw - 2rem);max-height:calc(100dvh - 2rem);overflow:auto;\n  color:var(--ink);background:var(--panel,Canvas);border:1px solid var(--line);border-radius:.8rem}\n .thread-buddy-artwork{display:block;width:min(286px,72vw);height:min(254px,60dvh);\n  background:var(--thread-sprite) center/contain no-repeat}\n}\n"
-ZOOM_MARKUP = "   <button class=\"thread-buddy-enlarge\" type=\"button\" popovertarget=\"threadBuddyZoom\">View larger</button>\n   <div id=\"threadBuddyZoom\" class=\"thread-buddy-zoom\" popover role=\"dialog\" aria-labelledby=\"threadBuddyZoomTitle\">\n    <strong id=\"threadBuddyZoomTitle\">Nado and Tato</strong>\n    <span class=\"thread-buddy-artwork\" aria-hidden=\"true\"></span>\n    <p class=\"thread-buddy-bubble\" id=\"threadBuddyBubble\" role=\"status\">Nado: No local check running.</p>\n    <button type=\"button\" popovertarget=\"threadBuddyZoom\" popovertargetaction=\"hide\">Close</button>\n   </div>\n"
+ZOOM_MARKUP = "   <button class=\"thread-buddy-enlarge\" type=\"button\" popovertarget=\"threadBuddyZoom\">View larger</button>\n   <div id=\"threadBuddyZoom\" class=\"thread-buddy-zoom\" popover role=\"dialog\" aria-labelledby=\"threadBuddyZoomTitle\">\n    <strong id=\"threadBuddyZoomTitle\">Nado and Tato</strong>\n    <div class=\"thread-buddy-artwork thread-duo-stage\">\n     <span id=\"threadNadoLayer\" class=\"thread-duo-layer thread-duo-nado\" aria-hidden=\"true\"></span>\n     <span id=\"threadTatoLayer\" class=\"thread-duo-layer thread-duo-tato\" aria-hidden=\"true\"></span>\n     <span id=\"threadNadoFlash\" class=\"thread-duo-flash\" aria-hidden=\"true\"></span>\n     <button id=\"threadNadoAction\" type=\"button\" class=\"thread-duo-nado-action\" aria-label=\"Rouse Nado\">Nado</button>\n    </div>\n    <p class=\"thread-buddy-bubble\" id=\"threadBuddyBubble\" role=\"status\">Nado: No local check running.</p>\n    <button type=\"button\" popovertarget=\"threadBuddyZoom\" popovertargetaction=\"hide\">Close</button>\n   </div>\n"
+
+
+CLICK_ART_CSS = "\n.thread-buddy-artwork.thread-duo-stage{position:relative;isolation:isolate;\n background:radial-gradient(ellipse closest-side,#a3b9dc5c,transparent 96%)}\n.thread-duo-layer{position:absolute;inset:0;pointer-events:none;\n background:var(--thread-sprite) center/contain no-repeat}\n.thread-duo-nado{clip-path:inset(0 45% 0 0);transform-origin:30% 75%}\n.thread-duo-tato{clip-path:inset(0 0 0 55%);transform-origin:77% 78%}\n.thread-duo-flash{position:absolute;left:43%;top:68%;width:.62rem;height:.16rem;border-radius:50%;\n background:#dce7f2;opacity:0;pointer-events:none;transform:rotate(-40deg)}\n.thread-duo-nado-action{position:absolute;bottom:.15rem;left:.15rem;min-height:2.1rem}\n.thread-duo-nado-action:focus-visible{outline:2px solid var(--accent)}\n"
+CLICK_ART_JS = " const nadoAction=node(\"threadNadoAction\");\n let nadoWinkActive=false;\n nadoAction?.addEventListener(\"click\",()=>{\n  if(nadoWinkActive||typeof matchMedia!==\"function\"||matchMedia(\"(prefers-reduced-motion: reduce)\").matches) return;\n  const nado=node(\"threadNadoLayer\"),tato=node(\"threadTatoLayer\"),flash=node(\"threadNadoFlash\");\n  if(![nado,tato,flash].every(el=>typeof el?.animate===\"function\")) return;\n  nadoWinkActive=true;\n  const n=nado.animate([{transform:\"none\"},{transform:\"translateX(3px) rotate(3deg)\",offset:.42},{transform:\"none\"}],{duration:360,iterations:1});\n  const f=flash.animate([{opacity:0},{opacity:.95,offset:.35},{opacity:0}],{duration:170,delay:90,iterations:1});\n  const t=tato.animate([{transform:\"none\"},{transform:\"translateX(8px) rotate(5deg)\",offset:.32},{transform:\"none\"}],{duration:230,delay:125,iterations:1});\n  Promise.allSettled([n.finished,f.finished,t.finished]).then(()=>{nadoWinkActive=false;});\n });\n"
 
 
 def once(source, before, after):
@@ -52,7 +56,7 @@ def patch_frame(index, css, readiness, sprite=None):
     index = once(index, chat_anchor, buddy + "\n" + chat_anchor)
     anchor = ' <div class="sidebar-title">Activity</div>'
     index = once(index, anchor, anchor + "\n" + MARKUP)
-    index = once(index, 'href="/style.css"', 'href="/style.css?frame=8"')
+    index = once(index, 'href="/style.css"', 'href="/style.css?frame=9"')
     index = once(index, 'src="/readiness.js"', 'src="/readiness.js?frame=5"')
     readiness = once(readiness, " function render(s){", HANDLER + " function render(s){")
     readiness = once(readiness, "  assertSnapshot(s);\n  snapshot=s;",
@@ -61,6 +65,10 @@ def patch_frame(index, css, readiness, sprite=None):
                      "   snapshot=null;\n   showFramedProgress(null);\n   node(\"readinessStatus\")")
     readiness = once(readiness, "  if(!enabled){clearTimeout(timer);snapshot=null;buttons();return;}",
                      "  if(!enabled){clearTimeout(timer);snapshot=null;showFramedProgress(null);buttons();return;}")
+    if sprite is not None:
+        readiness = once(readiness, " function readinessReaction(s, labels){",
+                         CLICK_ART_JS + " function readinessReaction(s, labels){")
+        css += CLICK_ART_CSS
     return index, css.rstrip() + "\n" + CSS, readiness
 
 
