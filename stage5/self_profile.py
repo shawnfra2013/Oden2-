@@ -29,6 +29,14 @@ _CAPABILITY = re.compile(
     r"|(?:show|tell me about) (?:your|odin s) (?:own )?(?:code|setup|files)"
     r"|who are you|what are you|about odin)$"
 )
+_UPGRADES = re.compile(
+    r"^(?:list 5 (?:useful )?upgrades|what upgrades (?:would|could) help you(?: most)?"
+    r"|what upgrades do you think will (?:eve|help|serve|give) you best)(?: list 5)?$"
+)
+_DICTATION = frozenset({
+    "what does the dictation button do", "what does your dictation button do",
+    "can you dictate", "does dictation work here",
+})
 _ASK_LIMITS = re.compile(r"^what (?:are your (?:limits|limitations)|(?:can t|cannot) you do)$")
 _INSPECT = re.compile(r"^/inspect ([a-z0-9_-]+\.(?:py|js))$", re.I)
 
@@ -37,10 +45,16 @@ def classify_request(text):
     phrase = text.strip()
     if phrase.lower() == "/about":
         return ("about", None)
+    if phrase.lower() == "/upgrades":
+        return ("upgrades", None)
     match = _INSPECT.fullmatch(phrase)
     if match:
         return ("inspect", match.group(1).lower())
     compact = " ".join(re.sub(r"[^a-z0-9 ]+", " ", phrase.lower()).split())
+    if _UPGRADES.fullmatch(compact):
+        return ("upgrades", None)
+    if compact in _DICTATION:
+        return ("dictation", None)
     if _CAPABILITY.fullmatch(compact) or _ASK_LIMITS.fullmatch(compact):
         return ("about", None)
     return (None, None)
@@ -97,8 +111,42 @@ def _mode(value):
     return "configured" if value else "not enabled or not verified"
 
 
+def dictation_summary(status):
+    if not status["dictation_configured"]:
+        return "Local dictation is not reported as configured in this session."
+    return ("The Dictate locally button turns speech into an editable, unsent draft. "
+            "You choose when to Send. Configured is not a live microphone test "
+            "and this is not a two-way voice call.")
+
+
+def upgrade_summary(status):
+    if status["saves_chats"]:
+        restore = "Restore a saved chat from a backup in an isolated test copy."
+    else:
+        restore = "Offer opt-in local chat history before testing backup and restore."
+    if status["dictation_configured"] and status["heart_configured"]:
+        voice = "Reuse dictation and Heart for two-way voice with an interrupt control."
+    else:
+        voice = "Prove the missing local voice input or output before building two-way voice."
+    return "\n".join([
+        "Five proposed upgrades, not enabled features:",
+        "1. Show real Thread jobs and explicitly mark a stale or disconnected feed.",
+        "2. Verify one supervised GitHub build with an exact-commit result and a matching receipt.",
+        f"3. {restore}",
+        f"4. {voice}",
+        "5. Show which controls are configured and which have passed a fresh check.",
+        "",
+        "Current dictation: " + dictation_summary(status),
+        "The existing readiness checks are not a chat restore test. /about and /inspect are commands.",
+    ])
+
+
 def answer_request(root, request, status):
     kind, name = request
+    if kind == "dictation":
+        return dictation_summary(status)
+    if kind == "upgrades":
+        return upgrade_summary(status)
     if kind == "inspect":
         item = scoped_source(root, name)
         if item is None:
@@ -130,7 +178,9 @@ def answer_request(root, request, status):
 def context_for_local(status):
     identity = f"Odin Workstation on {status['host']}, local model {status['model_id'] or 'configured separately'}."
     return (f"Runtime facts: {identity} Saved chats {_mode(status['saves_chats'])}; "
-            f"Heart {_mode(status['heart_configured'])}; dictation {_mode(status['dictation_configured'])}; "
+            f"Heart read-aloud of replies {_mode(status['heart_configured'])}; "
+            f"{dictation_summary(status)} "
             f"fixed readiness checks {_mode(status['readiness_enabled'])}. Local source map: /about and /inspect. "
             "No general file, shell, GitHub, web, account, mail, self-edit or training access in this chat. "
+            "Do not recommend enabling a feature already configured. "
             "Do not imply a configuration was tested or an action was performed.")
