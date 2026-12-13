@@ -60,3 +60,12 @@ Gemma's second ID proposal did not yield unique persisted string identities
 and was also rejected. Dev then made the small deterministic repair: choose
 an ID not already used by a stored task. New records do not depend on wall
 clock or random draws. This change is Dev-authored, not a model pass.
+
+
+The failed-save warning is sticky in the current tab until a confirmed
+write. A single non-sensitive warning bit in session storage carries the
+warning across a reload in that same tab. No inputs or task records are
+copied there. If the browser blocks both stores, the warning still appears
+on the open page, but persistence across refresh is unavailable. This
+benchmark never pushes code on its own. Its proposed changes remain in the
+draft PR and must pass independent checks before being considered for use.

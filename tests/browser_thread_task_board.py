@@ -69,6 +69,7 @@ with sync_playwright() as playwright:
         expect(rows).to_have_count(1)
         assert not errors and not blocked
         page.reload()
+        expect(page.locator("#save-error")).to_be_visible()
         expect(rows).to_have_count(1)
         expect(rows.first).to_contain_text("Already saved")
         expect(saved).to_be_checked()

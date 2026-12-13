@@ -181,21 +181,45 @@
         const clearBtn = document.getElementById('clear-completed');
         const statusRegion = document.getElementById('status-region');
         const saveError = document.getElementById('save-error');
+        const failedSaveKey = 'thread-task-board:unsaved-warning';
 
         let tasks = (() => { try { const data = JSON.parse(localStorage.getItem('tasks_data')); return Array.isArray(data) ? data.filter(t => typeof t?.id === 'string' && typeof t?.text === 'string' && typeof t?.completed === 'boolean') : []; } catch (e) { return []; } })();
+
+        function showSaveWarning() {
+            saveError.textContent = 'Could not save. Your last saved tasks are unchanged.';
+            saveError.hidden = false;
+            updateStatus(saveError.textContent);
+        }
+
+        function persistWarning(failed) {
+            try {
+                if (failed) sessionStorage.setItem(failedSaveKey, '1');
+                else sessionStorage.removeItem(failedSaveKey);
+            } catch {
+                // If both stores are unavailable, the visible warning still stays on this page.
+            }
+        }
+
+        function restoreWarning() {
+            try {
+                if (sessionStorage.getItem(failedSaveKey) === '1') showSaveWarning();
+            } catch {
+                // Do not prevent the board loading when session storage is unavailable.
+            }
+        }
 
         function commit(nextTasks, message) {
             try {
                 localStorage.setItem('tasks_data', JSON.stringify(nextTasks));
             } catch {
-                saveError.textContent = 'Could not save. Your last saved tasks are unchanged.';
-                saveError.hidden = false;
-                updateStatus(saveError.textContent);
+                showSaveWarning();
+                persistWarning(true);
                 return false;
             }
             tasks = nextTasks;
             saveError.hidden = true;
             saveError.textContent = '';
+            persistWarning(false);
             render();
             updateStatus(message);
             return true;
@@ -293,6 +317,7 @@
 
         // Initial Load
         render();
+        restoreWarning();
     })();
 </script>
 
