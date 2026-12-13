@@ -304,3 +304,76 @@ async function showPractice() {
 }
 el("practicePanel").addEventListener("toggle", showPractice);
 el("practiceSeries").addEventListener("change", showPractice);
+
+(() => {
+ const watch = document.getElementById("threadBuildWatch");
+ if (!watch) return;
+ const node = id => document.getElementById(id);
+ const form = node("threadBuildForm"), input = node("threadBuildId");
+ const stop = node("threadBuildStop"), state = node("threadBuildState"), log = node("threadBuildLog");
+ let generation = 0, timer, controller, lastPhase;
+ const names = {queued:"Queued", pending:"Pending", requested:"Requested", waiting:"Waiting", in_progress:"Running"};
+ function settle(text) {
+  generation++; clearTimeout(timer); controller?.abort(); stop.hidden = true;
+  watch.removeAttribute("data-build-state");
+  state.textContent = text;
+ }
+ async function read(id, turn, remaining) {
+  const cutoff = new AbortController(); controller = cutoff;
+  const deadline = setTimeout(() => cutoff.abort(), 6500);
+  try {
+   const response = await fetch("/api/thread-build", {
+    method:"POST", cache:"no-store", signal:cutoff.signal,
+    headers:{"Content-Type":"application/json","X-Odin-Request":"chat"},
+    body:JSON.stringify({run_id:id})
+   });
+   if (turn !== generation) return;
+   if (response.status === 429 && remaining > 1) {
+    state.textContent = "Waiting to check GitHub. No current run state confirmed.";
+    watch.removeAttribute("data-build-state");
+    timer = setTimeout(() => read(id, turn, remaining - 1), 6500);
+    return;
+   }
+   if (!response.ok) throw Error("No verified public run. The run may be missing, private, or GitHub unavailable.");
+   const job = await response.json();
+   if (turn !== generation) return;
+   if (job.run_id !== id || !/^[a-f0-9]{40}$/.test(job.revision) || !Number.isSafeInteger(job.attempt)) {
+    throw Error("GitHub run evidence did not match.");
+   }
+   const stamp = new Date().toLocaleTimeString();
+   const suffix = " · Attempt " + job.attempt + " · Checked " + stamp;
+   log.href = "https://github.com/shawnfra2013/Thread/actions/runs/" + id;
+   log.hidden = false;
+   if (job.status === "completed") {
+    const observed = lastPhase !== undefined;
+    settle("Finished: " + job.conclusion.replaceAll("_"," ") + suffix);
+    if (observed && job.conclusion === "success") watch.dataset.buildState = "success";
+    else if (observed && ["failure","timed_out","startup_failure"].includes(job.conclusion)) watch.dataset.buildState = "failure";
+    return;
+   }
+   if (!Object.hasOwn(names, job.status)) throw Error("GitHub did not report a recognized run state.");
+   if (remaining <= 1) {
+    settle("Watch ended. Last confirmed: " + names[job.status] + suffix);
+    return;
+   }
+   const phase = job.status === "in_progress" ? "in_progress" : "waiting";
+   if (lastPhase !== phase || phase === "in_progress") watch.dataset.buildState = phase;
+   lastPhase = phase;
+   state.textContent = names[job.status] + suffix;
+   timer = setTimeout(() => read(id, turn, remaining - 1), 6500);
+  } catch (error) {
+   if (turn === generation) settle(error.name === "AbortError" ? "GitHub check timed out. No current state confirmed." : error.message);
+  } finally { clearTimeout(deadline); }
+ }
+ form.addEventListener("submit", event => {
+  event.preventDefault();
+  const id = input.value.trim();
+  if (!/^[1-9][0-9]{0,17}$/.test(id)) return settle("Enter a numeric Thread run ID.");
+  settle("Checking GitHub…");
+  lastPhase = undefined;
+  log.hidden = true;
+  stop.hidden = false;
+  read(id, generation, 28);
+ });
+ stop.addEventListener("click", () => settle("Watch stopped. Use the log for the latest status."));
+})();

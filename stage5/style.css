@@ -32,3 +32,14 @@ header nav a {
 :root[data-odin-accent="teal"] [data-odin-chat-heading]{color:#72ddc8}
 :root[data-odin-accent="gold"] [data-odin-chat-heading]{color:#ffce70}
 :root[data-odin-size="large"] :is(#answer,#sealedAnswer,#message,#sealedQuestion){font-size:1.25rem;line-height:1.6}
+
+@media(prefers-reduced-motion:no-preference){
+ body:has(#threadBuildWatch[data-build-state="in_progress"]) .thread-buddy[data-linked-sprite]:not([data-beat="active"]) .thread-buddy-sprite{animation:thread-build-working 950ms ease-in-out infinite}
+ body:has(#threadBuildWatch[data-build-state="waiting"]) .thread-buddy[data-linked-sprite]:not([data-beat="active"]) .thread-buddy-sprite{animation:thread-build-glance 480ms ease-out 1}
+ body:has(#threadBuildWatch[data-build-state="success"]) .thread-buddy[data-linked-sprite]:not([data-beat="active"]) .thread-buddy-sprite{animation:thread-build-nod 750ms ease-out 1}
+ body:has(#threadBuildWatch[data-build-state="failure"]) .thread-buddy[data-linked-sprite]:not([data-beat="active"]) .thread-buddy-sprite{animation:thread-build-flinch 480ms ease-out 1}
+ @keyframes thread-build-working{50%{transform:translateY(-4px)}}
+ @keyframes thread-build-glance{45%{transform:translateX(3px) rotate(2deg)}}
+ @keyframes thread-build-nod{42%{transform:translateY(-6px)}65%{transform:translateY(2px)}}
+ @keyframes thread-build-flinch{32%{transform:translateX(-5px) rotate(-3deg)}}
+}

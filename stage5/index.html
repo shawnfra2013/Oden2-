@@ -98,6 +98,19 @@
     <li>Local chat cannot change the running model’s weights.</li>
   </ul>
 </details>
+<section class="card" id="threadBuildWatch" aria-labelledby="threadBuildHeading">
+  <details>
+    <summary id="threadBuildHeading">GitHub Build</summary>
+    <form id="threadBuildForm">
+      <label for="threadBuildId">Thread run ID</label>
+      <input id="threadBuildId" maxlength="18" inputmode="numeric" required pattern="[1-9][0-9]{0,17}">
+      <button type="submit">Watch</button>
+      <button type="button" id="threadBuildStop" hidden>Stop watching</button>
+    </form>
+    <p id="threadBuildState" role="status">Choose a public Thread run. This does not start a build or send a ping.</p>
+    <a id="threadBuildLog" hidden target="_blank" rel="noopener noreferrer">Open test log</a>
+  </details>
+</section>
 <section aria-labelledby="threadQueueHeading">
   <h3 id="threadQueueHeading">Bridge activity</h3>
   <p id="threadQueueStatus" role="status">Checking the private Thread feed…</p>

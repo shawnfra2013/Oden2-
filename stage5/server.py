@@ -206,7 +206,7 @@ class Handler(BaseHTTPRequestHandler):
         if not token or not hmac.compare_digest(supplied, token):
             self.json_body(403, {"error": "Session authentication required"})
             return
-        if urlsplit(self.path).path not in {"/api/chat", "/api/ui-edits", "/api/thread-status"}:
+        if urlsplit(self.path).path not in {"/api/chat", "/api/ui-edits", "/api/thread-status", "/api/thread-build"}:
             self.json_body(404, {"error": "Not found"})
             return
         if self.headers.get("Content-Type") != "application/json":
@@ -221,6 +221,17 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             data = json.loads(self.rfile.read(length))
+            if urlsplit(self.path).path == "/api/thread-build":
+                from thread_public_build import BuildRateLimited, BuildUnavailable, public_build_watch
+                if not isinstance(data, dict) or set(data) != {"run_id"}:
+                    raise ValueError("Invalid public build request")
+                try:
+                    self.json_body(200, public_build_watch.read(data["run_id"]))
+                except BuildRateLimited:
+                    self.json_body(429, {"error": "Wait before checking another run."})
+                except BuildUnavailable:
+                    self.json_body(503, {"error": "No verified public run."})
+                return
             if urlsplit(self.path).path == "/api/thread-status":
                 if data != {}:
                     raise ValueError("Invalid status request")
