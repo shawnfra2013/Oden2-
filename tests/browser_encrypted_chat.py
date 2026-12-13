@@ -140,6 +140,19 @@ with sync_playwright() as w:
     assert page.get_by_role("heading", level=1, name="Thread", exact=True).is_visible()
     assert page.get_by_role("navigation", name="Thread menu", exact=True).is_visible()
     assert page.get_by_placeholder("Ask Thread...", exact=True).get_attribute("id") == "message"
+    capabilities = page.locator("#threadCapabilities")
+    menu = capabilities.locator("summary")
+    assert menu.inner_text() == "Capabilities"
+    assert capabilities.get_attribute("open") is None
+    menu.press("Enter")
+    assert capabilities.get_attribute("open") is not None
+    for category in ("Chat and voice", "Jobs and pings", "Context and tools", "Not available here"):
+        assert capabilities.get_by_role("heading", name=category).is_visible()
+    assert capabilities.locator("li").count() == 8
+    assert capabilities.get_by_text("Neither is a two-way call.", exact=False).is_visible()
+    assert capabilities.get_by_text("An old receipt is history", exact=False).is_visible()
+    menu.press("Enter")
+    assert capabilities.get_attribute("open") is None
     assert page.get_by_role("heading", name="Bridge activity").is_visible()
     page.wait_for_function("!document.querySelector('#threadQueueStatus').textContent.startsWith('Checking')")
     page.locator("section[aria-labelledby=threadQueueHeading] summary").click()
