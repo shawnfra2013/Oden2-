@@ -84,7 +84,7 @@
           <button class="filter" data-filter="github" aria-pressed="false">GitHub</button>
         </div>
         <div class="panel activity-panel" id="activityFeed" aria-live="polite"><div class="empty-state">Fetching timeline…</div></div>
-        <p class="fine-print">Source: live sanitized metadata from public GitHub branches. Not a recording of private conversations.</p>
+        <p class="fine-print">Source checks are separate from device activity. Device receipts require private access.</p>
       </section>
 
       <section class="page" id="view-chat" aria-label="Chat">
@@ -176,7 +176,7 @@
           <div class="setting-row"><div><span class="setting-label">Revision alignment</span><p>GitHub vs. latest device report</p></div><strong id="alignment">Unknown</strong></div>
           <div class="setting-row"><div><span class="setting-label">Git sync</span><p>Last service-health receipt</p></div><strong id="syncState">Unknown</strong></div>
           <div class="setting-row"><div><span class="setting-label">Worker</span><p>Last service-health receipt</p></div><strong id="workerDetail">Unknown</strong></div>
-          <div class="setting-row"><div><span class="setting-label">Public relay</span><p>Read-only status access</p></div><strong>GitHub</strong></div>
+          <div class="setting-row"><div><span class="setting-label">Private bridge</span><p>Authenticated device status</p></div><strong>GitHub</strong></div>
           <div class="setting-row"><div><span class="setting-label">Device commands</span><p>Remote shell and deployment</p></div><strong>Locked</strong></div>
           <div class="setting-row"><div><span class="setting-label">ChatGPT thread</span><p>Direct message synchronization</p></div><strong>Not linked</strong></div>
         </div>
@@ -184,22 +184,16 @@
         <div class="panel controls-panel">
           <div class="device-actions" id="deviceActions">
             <button data-odin-action="ping" disabled>Ping Odin</button>
-            <button data-odin-action="repo_status" disabled>Repository</button>
-            <button data-odin-action="services" disabled>Services</button>
             <button data-odin-action="stage5_health" disabled>AI health</button>
-            <button data-odin-action="odin_health" disabled>Odin health</button>
-            <button data-odin-action="checks" disabled>Run tests</button>
-            <button data-odin-action="preflight_release" disabled>Update preflight</button>
-            <button data-odin-action="verify_release" disabled>Verify revision</button>
           </div>
           <div class="action-status" id="actionStatus">Connect your private session to submit read-only device requests.</div>
-          <div class="device-notice">These public GitHub diagnostics are read-only. No arbitrary commands or package installation.</div>
+          <div class="device-notice">These private GitHub diagnostics are read-only. Other supported checks are available through the private GitHub workflow.</div>
         </div>
         <a class="secondary-action" href="https://github.com/shawnfra2013/Odin-private-bridge/actions/workflows/odin-private-mailbox.yml" target="_blank" rel="noopener noreferrer">Run a private device check on GitHub</a>
         <div class="section-heading"><h2>Verified checks</h2></div>
         <div class="panel" id="testResults"><div class="empty-state">No recent device checks loaded.</div></div>
         <a class="secondary-action" href="https://github.com/shawnfra2013/Oden2-" target="_blank" rel="noopener noreferrer">Open GitHub repository <span aria-hidden="true">↗</span></a>
-        <p class="fine-print" id="dataSource">Data source: verified public GitHub telemetry. No private project files are fetched.</p>
+        <p class="fine-print" id="dataSource">Source checks are public until source visibility changes. Device metadata is read from the private bridge only after authentication.</p>
       </section>
     </main>
     <nav class="tabbar" aria-label="Main navigation">

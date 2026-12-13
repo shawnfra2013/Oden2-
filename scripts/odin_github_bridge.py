@@ -1017,8 +1017,9 @@ def main():
     group.add_argument("--serve", action="store_true", help="Poll every 60 seconds")
     parser.add_argument("--private-mailbox", action="store_true", help="Use the private pilot repository")
     args = parser.parse_args()
-    if args.private_mailbox:
-        enable_private_mailbox()
+    if not args.private_mailbox:
+        parser.error("Public device mailbox is retired; explicitly select --private-mailbox for an approved private worker.")
+    enable_private_mailbox()
     if args.serve:
         while True:
             try:
