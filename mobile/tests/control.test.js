@@ -123,3 +123,28 @@ test("a duplicate or unavailable budget cannot send a paid model request",async(
     names.forEach((k,i)=>{if(saved[i]===undefined)delete process.env[k];else process.env[k]=saved[i];});
   }
 });
+
+test("authorized diagnostics use the immutable source repo and do not follow redirects",async t=>{
+  const names=["ODIN_CONTROL_ACCESS_TOKEN","ODIN_GITHUB_TOKEN"];
+  const saved=Object.fromEntries(names.map(k=>[k,process.env[k]]));
+  Object.assign(process.env,{ODIN_CONTROL_ACCESS_TOKEN:TOKEN,ODIN_GITHUB_TOKEN:"fixture"});
+  t.after(()=>{for(const k of names){if(saved[k]===undefined)delete process.env[k];else process.env[k]=saved[k];}});
+  let sent=0;
+  const sha="a".repeat(40);
+  t.mock.method(globalThis,"fetch",async(url,opts)=>{
+    assert.equal(opts.redirect,"error");
+    assert.match(url,/^https:\/\/api\.github\.com\/repositories\/1414399089\//);
+    if(url.endsWith("/branches/main"))return {ok:true,json:async()=>({commit:{sha}})};
+    assert.equal(opts.method,"PUT");
+    assert.match(url,/\/contents\/bridge\/requests\/[a-f0-9]{32}\.json$/);
+    const entry=JSON.parse(Buffer.from(JSON.parse(opts.body).content,"base64"));
+    assert.equal(entry.expected_sha,sha);
+    sent++;
+    return {status:201};
+  });
+  const res=response();
+  await command(request(TOKEN,ORIGIN,{action:"preflight_release"}),res);
+  assert.equal(res.statusCode,202);
+  assert.equal(res.body.device_completed,false);
+  assert.equal(sent,1);
+});

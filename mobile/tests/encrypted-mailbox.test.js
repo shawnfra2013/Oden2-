@@ -11,6 +11,8 @@ test("private mailbox rejects unauthorized and plaintext input; retry reuses the
   t.after(()=>{for(const [k,v] of Object.entries(original)) { if(v===undefined) delete env[k]; else env[k]=v; }});
   let stored,receipt;
   t.mock.method(global,"fetch",async(url,opts)=>{
+    assert.match(url, /^https:\/\/api\.github\.com\/repositories\/1464749309\/contents\/bridge\//);
+    assert.equal(opts.redirect, "error");
     if(opts.method==="PUT"){
       if(stored) return {ok:false,status:422};
       stored=JSON.parse(opts.body).content;return {ok:true,status:201};

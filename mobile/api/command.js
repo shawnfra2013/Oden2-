@@ -1,8 +1,7 @@
 "use strict";
 const {randomBytes} = require("node:crypto");
 const {protect} = require("../lib/access");
-const REPO = "shawnfra2013/Oden2-";
-const API = "https://api.github.com/repos/"+REPO;
+const API = "https://api.github.com/repositories/1414399089";
 const ACTIONS = new Set(["ping","repo_status","services","stage5_health","checks","verify_release","preflight_release","odin_health","worker_probe"]);
 const SHA=/^[0-9a-f]{40}$/;
 const iso=date=>date.toISOString().replace(/\.\d{3}Z$/,"Z");
@@ -39,7 +38,7 @@ module.exports = async function handler(req,res) {
     let sha=null;
     if(action==="verify_release" || action==="preflight_release"){
       const check=await fetch(API+"/branches/main",{
-        headers,signal:AbortSignal.timeout(8000)
+        headers,redirect:"error",signal:AbortSignal.timeout(8000)
       });
       if(!check.ok)throw Error("Cannot verify revision");
       sha=(await check.json())?.commit?.sha;
@@ -53,7 +52,7 @@ module.exports = async function handler(req,res) {
       content:Buffer.from(JSON.stringify(request,null,2)+"\n").toString("base64")
     };
     const submitted=await fetch(API+"/contents/"+path,{
-      method:"PUT",headers,body:JSON.stringify(payload),
+      method:"PUT",headers,redirect:"error",body:JSON.stringify(payload),
       signal:AbortSignal.timeout(12000)
     });
     if(submitted.status!==201)throw Error("GitHub submission failed");

@@ -15,7 +15,7 @@ permissions:
 jobs:
   verify:
     name: Verify reviewed source revision only
-    if: github.repository == 'shawnfra2013/Oden2-' && github.ref == 'refs/heads/main'
+    if: github.repository_id == '1414399089' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

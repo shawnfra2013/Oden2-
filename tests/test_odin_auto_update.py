@@ -22,7 +22,7 @@ class UpdateSafetyTests(unittest.TestCase):
             "event": event,
             "status": "completed",
             "conclusion": conclusion,
-            "head_repository": {"full_name": updater.REPO},
+            "head_repository": {"full_name": updater.REPO, "id": 1414399089},
         }]}
 
     def make_git(self, *, dirty=False, branch="main", origin=None, diverged=False):
@@ -53,6 +53,17 @@ class UpdateSafetyTests(unittest.TestCase):
         self.assertFalse(updater.ci_has_passed(self.TARGET, self.ci(conclusion="failure")))
         self.assertFalse(updater.ci_has_passed(self.TARGET, {"workflow_runs": []}))
         self.assertFalse(updater.ci_has_passed("untrusted", self.ci()))
+
+    def test_rename_requires_same_numeric_repository(self):
+        ci = self.ci()
+        repo = ci["workflow_runs"][0]["head_repository"]
+        repo["full_name"] = "shawnfra2013/Thread"
+        self.assertTrue(updater.ci_has_passed(self.TARGET, ci))
+        repo["full_name"] = updater.REPO
+        repo["id"] = 123
+        self.assertFalse(updater.ci_has_passed(self.TARGET, ci))
+        del repo["id"]
+        self.assertFalse(updater.ci_has_passed(self.TARGET, ci))
 
     def test_workflow_query_filters_exact_head_and_bounds_page(self):
         with patch.object(updater, "urlopen") as open_url:

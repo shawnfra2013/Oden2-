@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   capture:
-    if: ${{ startsWith(github.event.pull_request.title, '[ODIN-HOUR]') && github.event.pull_request.head.repo.full_name == github.repository }}
+    if: ${{ startsWith(github.event.pull_request.title, '[ODIN-HOUR]') && github.repository_id == '1414399089' && github.event.pull_request.head.repo.id == github.event.repository.id }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:

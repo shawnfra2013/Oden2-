@@ -2,18 +2,13 @@
 
 // Read-only, sanitized device telemetry from the PUBLIC Odin GitHub mailbox.
 // No GitHub credentials, private chats, or arbitrary device commands.
-const REPO = "shawnfra2013/Oden2-";
-const HEAD = "https://api.github.com/repos/" + REPO + "/branches/main";
-const OUTBOX_HISTORY = "https://api.github.com/repos/" + REPO
-  + "/commits?sha=odin-bridge-outbox&path=bridge/responses&per_page=20";
-const INBOX_HISTORY = "https://api.github.com/repos/" + REPO
-  + "/commits?sha=odin-bridge-inbox&path=bridge/requests&per_page=20";
-const CI = "https://api.github.com/repos/" + REPO
-  + "/actions/runs?branch=main&per_page=5";
-const INBOX_RAW = "https://raw.githubusercontent.com/" + REPO
-  + "/odin-bridge-inbox/bridge/requests/";
-const RAW = "https://raw.githubusercontent.com/" + REPO
-  + "/odin-bridge-outbox/bridge/responses/";
+const PROJECT_ID = 1414399089;
+const REPO_NAMES = new Set(["shawnfra2013/Oden2-", "shawnfra2013/Thread"]);
+const API = "https://api.github.com/repositories/" + PROJECT_ID;
+const HEAD = API + "/branches/main";
+const OUTBOX_HISTORY = API + "/commits?sha=odin-bridge-outbox&path=bridge/responses&per_page=20";
+const INBOX_HISTORY = API + "/commits?sha=odin-bridge-inbox&path=bridge/requests&per_page=20";
+const CI = API + "/actions/runs?branch=main&per_page=5";
 const ID = /^[0-9a-f]{32}$/;
 const SHA = /^[0-9a-f]{40}$/;
 const ACTIONS = new Set([
@@ -130,15 +125,15 @@ function sanitizeRequest(entry, expectedId) {
   };
 }
 
-async function fetchRequest(id) {
+async function fetchRequest(id, raw) {
   try {
-    return sanitizeRequest(await get(INBOX_RAW + id + ".json"), id);
+    return sanitizeRequest(await get(raw + "/odin-bridge-inbox/bridge/requests/" + id + ".json"), id);
   } catch { return null; }
 }
 
-async function fetchReceipt(id) {
+async function fetchReceipt(id, raw) {
   try {
-    const entry = await get(RAW + id + ".json");
+    const entry = await get(raw + "/odin-bridge-outbox/bridge/responses/" + id + ".json");
     return sanitize(entry, id);
   } catch {
     return null;
@@ -146,6 +141,11 @@ async function fetchReceipt(id) {
 }
 
 async function loadStatus() {
+  const repo = await get(API);
+  if (repo?.id !== PROJECT_ID || repo?.private !== false || !REPO_NAMES.has(repo.full_name)) {
+    throw new Error("Unexpected repository identity");
+  }
+  const raw = "https://raw.githubusercontent.com/" + repo.full_name;
   const [main, outbox, inbox, workflow] = await Promise.all([
     get(HEAD), get(OUTBOX_HISTORY), get(INBOX_HISTORY), get(CI)
   ]);
@@ -166,8 +166,8 @@ async function loadStatus() {
     if (requestIds.length >= 12) break;
   }
   const [responseData, requestData] = await Promise.all([
-    Promise.all(responseIds.map(fetchReceipt)),
-    Promise.all(requestIds.map(fetchRequest))
+    Promise.all(responseIds.map(id => fetchReceipt(id, raw))),
+    Promise.all(requestIds.map(id => fetchRequest(id, raw)))
   ]);
   const receipts = responseData.filter(Boolean)
     .sort((a, b) => Date.parse(b.checked_at) - Date.parse(a.checked_at));
@@ -194,8 +194,8 @@ async function loadStatus() {
     head_sha: SHA.test(run.head_sha) ? run.head_sha : null,
     created_at: Number.isFinite(Date.parse(run.created_at))
       ? run.created_at : null,
-    url: typeof run.html_url === "string" &&
-      /^https:\/\/github\.com\/shawnfra2013\/Oden2-\/actions\/runs\/\d+$/.test(run.html_url)
+    url: Number.isSafeInteger(run.id) && run.id > 0 &&
+      [...REPO_NAMES].some(name => run.html_url === "https://github.com/" + name + "/actions/runs/" + run.id)
       ? run.html_url : null
   }));
   return {

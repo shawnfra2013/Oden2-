@@ -13,11 +13,11 @@ class OdinHourEventReceiptTests(unittest.TestCase):
         self.now = datetime(2026, 11, 23, 9, 15, tzinfo=UTC)
         self.event = {
             "action": "synchronize", "number": 119,
-            "repository": {"full_name": "shawnfra2013/Oden2-"},
+            "repository": {"full_name": "shawnfra2013/Oden2-", "id": 1414399089},
             "pull_request": {
                 "number": 119, "title": "[ODIN-HOUR] Test new commit",
                 "body": "CONFIDENTIAL USER CONTENT SHOULD NOT BE COPIED",
-                "head": {"sha": "a" * 40, "repo": {"full_name": "shawnfra2013/Oden2-"}},
+                "head": {"sha": "a" * 40, "repo": {"full_name": "shawnfra2013/Oden2-", "id": 1414399089}},
                 "base": {"sha": "b" * 40},
             },
             "before": "c" * 40, "after": "a" * 40,
@@ -36,6 +36,16 @@ class OdinHourEventReceiptTests(unittest.TestCase):
         self.assertTrue(item["head_sha_from_original_github_event"])
         self.assertFalse(item["work_delivery_head_sha_verified"])
         self.assertFalse(item["device_action_verified"])
+
+    def test_same_repository_after_rename_but_not_recycled_slug(self):
+        self.event["repository"]["full_name"] = "shawnfra2013/Thread"
+        self.event["pull_request"]["head"]["repo"]["full_name"] = "shawnfra2013/Thread"
+        got = self.capture()
+        self.assertEqual(got["repository"], "shawnfra2013/Thread")
+        self.assertIn("/shawnfra2013/Thread/actions/runs/", got["evidence_url"])
+        self.event["pull_request"]["head"]["repo"]["id"] = 123
+        with self.assertRaises(ValueError):
+            self.capture()
 
     def test_no_untrusted_content_in_receipt(self):
         raw = json.dumps(self.capture())

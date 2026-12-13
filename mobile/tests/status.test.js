@@ -90,3 +90,39 @@ test("combined health drops arbitrary service data and updater messages", () => 
     }}},id).result;
   assert.deepEqual(result, {services:{"odin-git-sync":{state:"running",pid:42,uptime_s:15}}});
 });
+
+test("status resolves the renamed public repo by ID and keeps matching CI links", async (t) => {
+  const seen = [];
+  let repoId = 1414399089;
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    seen.push(url);
+    assert.equal(options.headers.Authorization, undefined);
+    const urlPath = new URL(url).pathname;
+    let body;
+    if (urlPath === "/repositories/1414399089") {
+      body = {id:repoId, full_name:"shawnfra2013/Thread", private:false};
+    } else if (urlPath.endsWith("/branches/main")) {
+      body = {commit:{sha:"b".repeat(40)}};
+    } else if (urlPath.endsWith("/actions/runs")) {
+      body = {workflow_runs:[
+        {id:11,html_url:"https://github.com/shawnfra2013/Thread/actions/runs/11"},
+        {id:12,html_url:"https://github.com/shawnfra2013/Thread/actions/runs/13"},
+      ]};
+    } else if (urlPath.endsWith("/commits")) {
+      body = new URL(url).searchParams.get("sha") === "odin-bridge-outbox" ?
+        [{commit:{message:"Odin bridge response "+id}}] : [];
+    } else {
+      assert.equal(url, "https://raw.githubusercontent.com/shawnfra2013/Thread/odin-bridge-outbox/bridge/responses/"+id+".json");
+      body = {id,action:"ping",status:"complete",checked_at:now,result:{alive:true}};
+    }
+    return {ok:true,json:async()=>body};
+  });
+  const result = await app._test.loadStatus();
+  assert.equal(result.receipts[0].result.alive,true);
+  assert.equal(result.checks[0].url,"https://github.com/shawnfra2013/Thread/actions/runs/11");
+  assert.equal(result.checks[1].url,null);
+  const num = seen.length;
+  repoId = 1;
+  await assert.rejects(app._test.loadStatus(),/repository identity/);
+  assert.equal(seen.length,num+1);
+});

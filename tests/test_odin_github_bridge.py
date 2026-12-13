@@ -30,6 +30,41 @@ class BridgeRequestTests(unittest.TestCase):
         )
 
 
+    def test_private_outbox_allows_only_planned_bridge_names(self):
+        with tempfile.TemporaryDirectory() as directory:
+            outbox = Path(directory) / "outbox"
+            (outbox / ".git").mkdir(parents=True)
+            for origin, accepted in (
+                ("git@github.com:shawnfra2013/Odin-private-bridge.git", True),
+                ("git@github.com:shawnfra2013/Thread-Private-Bridge.git", True),
+                ("git@github.com:somebody/Thread-Private-Bridge.git", False),
+            ):
+                def fake_git(*args, **kwargs):
+                    if args == ("branch", "--show-current"):
+                        return bridge.OUTBOX_BRANCH
+                    if args == ("remote", "get-url", "origin"):
+                        return origin
+                    if args == ("status", "--porcelain"):
+                        return ""
+                    if args[0] == "rev-list":
+                        return "0"
+                    raise AssertionError(args)
+                with (self.subTest(origin=origin),
+                      patch.object(bridge, "OUTBOX", outbox),
+                      patch.object(bridge, "private_mailbox", True),
+                      patch.object(bridge, "git", side_effect=fake_git),
+                      patch.object(bridge, "recover_pending_receipt"),
+                      patch.object(bridge, "recover_pending_source_receipt"),
+                      patch.object(bridge, "recover_pending_feedback_tool_receipt"),
+                      patch.object(bridge, "outbox_git") as remote):
+                    if accepted:
+                        bridge.ensure_outbox(bridge.PRIVATE_ORIGIN)
+                        remote.assert_called_once_with("pull", "--ff-only", "origin", bridge.OUTBOX_BRANCH, timeout=90)
+                    else:
+                        with self.assertRaisesRegex(RuntimeError, "Unexpected outbox origin"):
+                            bridge.ensure_outbox(bridge.PRIVATE_ORIGIN)
+                        remote.assert_not_called()
+
     def test_staging_probe_is_private_only(self):
         self.request["action"] = "staging_probe"
         with self.assertRaises(ValueError):
