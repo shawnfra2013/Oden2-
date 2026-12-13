@@ -29,7 +29,7 @@ class ThreadFrameTests(unittest.TestCase):
         index, css, js = patch_frame(INDEX, "body{display:grid}", READINESS)
         self.assertIn('class="thread-framed"', index)
         self.assertEqual(index.count('id="chatThread"'), 1)
-        self.assertIn('style.css?frame=10', index)
+        self.assertIn('style.css?frame=11', index)
         self.assertIn("height:100dvh", css)
         self.assertIn("minmax(0,1fr)", css)
         self.assertIn("prefers-reduced-motion:no-preference", css)
@@ -98,6 +98,25 @@ class ThreadFrameTests(unittest.TestCase):
             data[20] = flags
             with self.assertRaises(ValueError):
                 patch_frame(INDEX, "", READINESS, sprite=bytes(data))
+
+    def test_paired_art_is_optional_and_never_splits_the_linked_pose(self):
+        sprite = b"RIFF" + (22).to_bytes(4, "little") + b"WEBPVP8X" + (10).to_bytes(4, "little")
+        sprite += bytes((16, 0, 0, 0)) + (127).to_bytes(3, "little") * 2
+        index, css, js = patch_frame(INDEX, "", READINESS, sprite=sprite, flinch=sprite)
+        self.assertIn('id="threadDuoNeutral"', index)
+        self.assertIn('id="threadDuoFlinch"', index)
+        self.assertNotIn('id="threadTatoLayer"', index)
+        self.assertIn("data-linked-sprite", css)
+        self.assertIn("!pose?.complete||!pose.naturalWidth", js)
+        self.assertIn("iterations:1", js)
+        self.assertNotIn("threadNadoFlash", js)
+        server = '        elif path in {"/app.js", "/readiness.js"}:\n            pass\n'
+        self.assertIn('elif path == "/thread-duo-flinch.webp":',
+                      patch_sprite_server(server, sprite, sprite))
+        with self.assertRaises(ValueError):
+            patch_frame(INDEX, "", READINESS, flinch=sprite)
+        with self.assertRaises(ValueError):
+            patch_sprite_server(server, sprite, b"invalid")
 
     def test_running_twice_does_not_duplicate_progress(self):
         once = patch_frame(INDEX, "", READINESS)
