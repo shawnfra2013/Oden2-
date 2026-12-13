@@ -1,6 +1,6 @@
 import unittest
 
-from scripts.thread_workstation_frame import patch_frame
+from scripts.thread_workstation_frame import patch_frame, patch_sprite_server
 
 
 INDEX = """<!doctype html>
@@ -29,7 +29,7 @@ class ThreadFrameTests(unittest.TestCase):
         index, css, js = patch_frame(INDEX, "body{display:grid}", READINESS)
         self.assertIn('class="thread-framed"', index)
         self.assertEqual(index.count('id="chatThread"'), 1)
-        self.assertIn('style.css?frame=4', index)
+        self.assertIn('style.css?frame=5', index)
         self.assertIn("height:100dvh", css)
         self.assertIn("minmax(0,1fr)", css)
         self.assertIn("prefers-reduced-motion:no-preference", css)
@@ -62,7 +62,15 @@ class ThreadFrameTests(unittest.TestCase):
                          + (127).to_bytes(3, "little") * 2)
         index, css, _ = patch_frame(INDEX, "", READINESS, sprite=bytes(data))
         self.assertIn("Thread duo", index)
-        self.assertIn("data:image/webp;base64,", css)
+        self.assertIn('/thread-duo.webp?frame=5', css)
+        self.assertNotIn("data:image", css)
+        sample = '        elif path in {"/app.js", "/readiness.js"}:\\n            pass\\n'
+        patched = patch_sprite_server(sample, bytes(data))
+        self.assertIn('elif path == "/thread-duo.webp":', patched)
+        self.assertIn('"image/webp"', patched)
+        self.assertIn(sample, patched)
+        with self.assertRaises(ValueError):
+            patch_sprite_server(patched, bytes(data))
         for flags in (0, 18):
             data[20] = flags
             with self.assertRaises(ValueError):
