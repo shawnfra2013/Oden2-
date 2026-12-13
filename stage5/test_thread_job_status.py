@@ -37,3 +37,14 @@ class ThreadJobStatusTests(unittest.TestCase):
                          {"state": "stale", "observed_at": 1000, "receipt": receipt})
         with self.assertRaises(ValueError):
             validate_snapshot(dict(snap, receipt=dict(receipt, run_id="43")), 1046)
+
+    def test_receipt_rejects_ambiguous_run_even_if_only_one_job_is_terminal(self):
+        done = {"id": "a" * 32, "state": "completed", "run_id": "42"}
+        sibling = {"id": "b" * 32, "state": "running", "run_id": "42"}
+        snap = {"schema": 1, "observed_at": 1000, "jobs": [done, sibling]}
+        self.assertEqual(validate_snapshot(snap, 1001)["counts"]["running"], 1)
+        snap["receipt"] = {"id": "51", "at": 998, "run_id": "42"}
+        with self.assertRaisesRegex(ValueError, "exactly one job"):
+            validate_snapshot(snap, 1001)
+        snap["jobs"][1] = dict(sibling, run_id="43")
+        self.assertEqual(validate_snapshot(snap, 1001)["receipt"]["run_id"], "42")
