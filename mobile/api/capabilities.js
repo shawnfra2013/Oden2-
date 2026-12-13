@@ -11,7 +11,7 @@ module.exports = function handler(req,res) {
     && process.env.ODIN_CONTROL_ACCESS_TOKEN.length >= 32;
   const model = process.env.ODIN_OPENAI_MODEL || "";
   const ai = Boolean(openAiApiKey() && /^[A-Za-z0-9._-]{1,100}$/.test(model));
-  const github = Boolean(process.env.ODIN_GITHUB_TOKEN);
+  const github = Boolean(process.env.ODIN_PRIVATE_MAILBOX_TOKEN);
   return res.status(200).json({
     source:"odin-control-server",
     access_configured:access,

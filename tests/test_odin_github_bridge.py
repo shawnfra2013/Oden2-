@@ -65,6 +65,12 @@ class BridgeRequestTests(unittest.TestCase):
                             bridge.ensure_outbox(bridge.PRIVATE_ORIGIN)
                         remote.assert_not_called()
 
+    def test_cli_refuses_legacy_public_mailbox_before_polling(self):
+        with (patch("sys.argv", ["odin_github_bridge.py", "--once"]),
+              patch.object(bridge, "process_once") as poll, self.assertRaises(SystemExit)):
+            bridge.main()
+        poll.assert_not_called()
+
     def test_staging_probe_is_private_only(self):
         self.request["action"] = "staging_probe"
         with self.assertRaises(ValueError):

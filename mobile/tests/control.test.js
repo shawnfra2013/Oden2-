@@ -58,13 +58,13 @@ test("rejects raw command, URL and extra fields",()=>{
   assert.equal(command._test.parseAction({action:"exec"}),null);
   assert.equal(command._test.parseAction({action:"ping",command:"id"}),null);
   assert.equal(command._test.parseAction({action:"ping"}),"ping");
-  assert.equal(command._test.parseAction({action:"preflight_release"}),"preflight_release");
+  assert.equal(command._test.parseAction({action:"preflight_release"}),null);
 });
-test("revision requests cannot override expected revision",()=>{
-  const a=command._test.buildRequest("verify_release","a".repeat(40));
-  assert.equal(a.expected_sha,"a".repeat(40));
+test("private commands do not accept user-supplied revisions",()=>{
+  const a=command._test.buildRequest("ping");
+  assert.equal(a.expected_sha,undefined);
   assert.equal(a.id.length,32);
-  assert.throws(()=>command._test.buildRequest("verify_release","a".repeat(8)));
+  assert.equal(command._test.parseAction({action:"ping",expected_sha:"a".repeat(40)}),null);
 });
 test("chat accepts only bounded user/assistant turns",()=>{
   assert.equal(chat._test.validate({message:"",history:[]}),null);
@@ -124,27 +124,32 @@ test("a duplicate or unavailable budget cannot send a paid model request",async(
   }
 });
 
-test("authorized diagnostics use the immutable source repo and do not follow redirects",async t=>{
-  const names=["ODIN_CONTROL_ACCESS_TOKEN","ODIN_GITHUB_TOKEN"];
-  const saved=Object.fromEntries(names.map(k=>[k,process.env[k]]));
-  Object.assign(process.env,{ODIN_CONTROL_ACCESS_TOKEN:TOKEN,ODIN_GITHUB_TOKEN:"fixture"});
-  t.after(()=>{for(const k of names){if(saved[k]===undefined)delete process.env[k];else process.env[k]=saved[k];}});
-  let sent=0;
-  const sha="a".repeat(40);
+test("private diagnostics never write public data or follow a redirect",async t=>{
+  const keys=["ODIN_CONTROL_ACCESS_TOKEN","ODIN_GITHUB_TOKEN","ODIN_PRIVATE_MAILBOX_TOKEN"];
+  const saved=Object.fromEntries(keys.map(k=>[k,process.env[k]]));
+  Object.assign(process.env,{ODIN_CONTROL_ACCESS_TOKEN:TOKEN,ODIN_GITHUB_TOKEN:"legacy-public",ODIN_PRIVATE_MAILBOX_TOKEN:"private-fixture"});
+  t.after(()=>{for(const k of keys){if(saved[k]===undefined)delete process.env[k];else process.env[k]=saved[k];}});
+  let writes=0;
   t.mock.method(globalThis,"fetch",async(url,opts)=>{
+    assert.match(url,/^https:\/\/api\.github\.com\/repositories\/1464749309\/contents\/bridge\/requests\/[a-f0-9]{32}\.json$/);
     assert.equal(opts.redirect,"error");
-    assert.match(url,/^https:\/\/api\.github\.com\/repositories\/1414399089\//);
-    if(url.endsWith("/branches/main"))return {ok:true,json:async()=>({commit:{sha}})};
-    assert.equal(opts.method,"PUT");
-    assert.match(url,/\/contents\/bridge\/requests\/[a-f0-9]{32}\.json$/);
+    assert.equal(opts.headers.Authorization,"Bearer private-fixture");
     const entry=JSON.parse(Buffer.from(JSON.parse(opts.body).content,"base64"));
-    assert.equal(entry.expected_sha,sha);
-    sent++;
+    assert.equal(entry.action,"ping");
+    assert.equal(entry.expected_sha,undefined);
+    writes++;
     return {status:201};
   });
-  const res=response();
-  await command(request(TOKEN,ORIGIN,{action:"preflight_release"}),res);
-  assert.equal(res.statusCode,202);
-  assert.equal(res.body.device_completed,false);
-  assert.equal(sent,1);
+  const accepted=response();
+  await command(request(TOKEN,ORIGIN,{action:"ping"}),accepted);
+  assert.equal(accepted.statusCode,202);
+  assert.equal(accepted.body.device_completed,false);
+  const denied=response();
+  await command(request(TOKEN,ORIGIN,{action:"verify_release"}),denied);
+  assert.equal(denied.statusCode,400);
+  delete process.env.ODIN_PRIVATE_MAILBOX_TOKEN;
+  const unconfigured=response();
+  await command(request(TOKEN,ORIGIN,{action:"ping"}),unconfigured);
+  assert.equal(unconfigured.statusCode,503);
+  assert.equal(writes,1);
 });

@@ -1,13 +1,14 @@
 "use strict";
+const {protect} = require("../lib/access");
 
-// Read-only, sanitized device telemetry from the PUBLIC Odin GitHub mailbox.
-// No GitHub credentials, private chats, or arbitrary device commands.
+// Public GET serves source checks only. Device receipts require authorized private POST.
 const PROJECT_ID = 1414399089;
 const REPO_NAMES = new Set(["shawnfra2013/Oden2-", "shawnfra2013/Thread"]);
 const API = "https://api.github.com/repositories/" + PROJECT_ID;
 const HEAD = API + "/branches/main";
-const OUTBOX_HISTORY = API + "/commits?sha=odin-bridge-outbox&path=bridge/responses&per_page=20";
-const INBOX_HISTORY = API + "/commits?sha=odin-bridge-inbox&path=bridge/requests&per_page=20";
+const PRIVATE_API = "https://api.github.com/repositories/1464749309";
+const OUTBOX_HISTORY = PRIVATE_API + "/commits?sha=odin-bridge-outbox&path=bridge/responses&per_page=20";
+const INBOX_HISTORY = PRIVATE_API + "/commits?sha=odin-bridge-inbox&path=bridge/requests&per_page=20";
 const CI = API + "/actions/runs?branch=main&per_page=5";
 const ID = /^[0-9a-f]{32}$/;
 const SHA = /^[0-9a-f]{40}$/;
@@ -37,13 +38,18 @@ const SYNC_REASONS = new Set([
   "revision_mismatch", "update_check_failed"
 ]);
 
-async function get(url) {
+async function get(url, token) {
+  if (token && ![API, PRIVATE_API].some(base => url === base || url.startsWith(base + "/"))) {
+    throw new Error("Unapproved GitHub endpoint");
+  }
   const response = await fetch(url, {
     headers: {
       "Accept": "application/vnd.github+json",
       "User-Agent": "Odin-Mobile-ReadOnly",
-      "X-GitHub-Api-Version": "2022-11-28"
+      "X-GitHub-Api-Version": "2022-11-28",
+      ...(token ? {"Authorization":"Bearer "+token} : {})
     },
+    redirect: "error",
     signal: AbortSignal.timeout(7000)
   });
   if (!response.ok) throw new Error("Upstream unavailable");
@@ -125,29 +131,35 @@ function sanitizeRequest(entry, expectedId) {
   };
 }
 
-async function fetchRequest(id, raw) {
-  try {
-    return sanitizeRequest(await get(raw + "/odin-bridge-inbox/bridge/requests/" + id + ".json"), id);
-  } catch { return null; }
-}
-
-async function fetchReceipt(id, raw) {
-  try {
-    const entry = await get(raw + "/odin-bridge-outbox/bridge/responses/" + id + ".json");
-    return sanitize(entry, id);
-  } catch {
-    return null;
+async function readPrivateJSON(folder, branch, id, token) {
+  const data = await get(PRIVATE_API + "/contents/bridge/" + folder + "/" + id + ".json?ref=" + branch, token);
+  if (data?.encoding !== "base64" || typeof data.content !== "string" || data.content.length > 90000) {
+    throw new Error("Invalid private receipt");
   }
+  return JSON.parse(Buffer.from(data.content, "base64").toString("utf8"));
 }
 
-async function loadStatus() {
-  const repo = await get(API);
-  if (repo?.id !== PROJECT_ID || repo?.private !== false || !REPO_NAMES.has(repo.full_name)) {
+async function fetchRequest(id, token) {
+  try { return sanitizeRequest(await readPrivateJSON("requests", "odin-bridge-inbox", id, token), id); }
+  catch { return null; }
+}
+
+async function fetchReceipt(id, token) {
+  try { return sanitize(await readPrivateJSON("responses", "odin-bridge-outbox", id, token), id); }
+  catch { return null; }
+}
+
+async function loadStatus({mailboxToken, sourceToken} = {}) {
+  const repo = await get(API, sourceToken);
+  if (repo?.id !== PROJECT_ID || !REPO_NAMES.has(repo.full_name)
+      || (repo.private !== false && !(sourceToken && repo.private === true))) {
     throw new Error("Unexpected repository identity");
   }
-  const raw = "https://raw.githubusercontent.com/" + repo.full_name;
   const [main, outbox, inbox, workflow] = await Promise.all([
-    get(HEAD), get(OUTBOX_HISTORY), get(INBOX_HISTORY), get(CI)
+    get(HEAD, sourceToken),
+    mailboxToken ? get(OUTBOX_HISTORY, mailboxToken) : [],
+    mailboxToken ? get(INBOX_HISTORY, mailboxToken) : [],
+    get(CI, sourceToken)
   ]);
   if (!SHA.test(main?.commit?.sha) ||
       !Array.isArray(outbox) || !Array.isArray(inbox)) {
@@ -166,15 +178,17 @@ async function loadStatus() {
     if (requestIds.length >= 12) break;
   }
   const [responseData, requestData] = await Promise.all([
-    Promise.all(responseIds.map(id => fetchReceipt(id, raw))),
-    Promise.all(requestIds.map(id => fetchRequest(id, raw)))
+    Promise.all(responseIds.map(id => fetchReceipt(id, mailboxToken))),
+    Promise.all(requestIds.map(id => fetchRequest(id, mailboxToken)))
   ]);
   const receipts = responseData.filter(Boolean)
     .sort((a, b) => Date.parse(b.checked_at) - Date.parse(a.checked_at));
   const requests = requestData.filter(Boolean)
     .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
     .map(req => {
-      const receipt = receipts.find(item => item.id === req.id);
+      const receipt = receipts.find(item => item.id === req.id && item.action === req.action
+        && Date.parse(item.checked_at) >= Date.parse(req.created_at)
+        && (item.status !== "complete" || Date.parse(item.checked_at) <= Date.parse(req.expires_at)));
       return {
         ...req,
         stage: receipt?.status || (Date.parse(req.expires_at) < Date.now()
@@ -199,7 +213,7 @@ async function loadStatus() {
       ? run.html_url : null
   }));
   return {
-    source: "public-github-read-only",
+    source: mailboxToken ? "private-mailbox-read-only" : "public-source-read-only",
     server_time: new Date().toISOString(),
     main_sha: main.commit.sha,
     receipts, requests, checks,
@@ -209,19 +223,28 @@ async function loadStatus() {
 }
 
 module.exports = async function handler(req, res) {
+  if (req.method === "POST") {
+    if (!protect(req, res)) return;
+    if (Object.keys(req.body).length)
+      return res.status(400).json({error:"Unexpected fields"});
+    const mailboxToken = process.env.ODIN_PRIVATE_MAILBOX_TOKEN;
+    if (!mailboxToken) return res.status(503).json({error:"Private mailbox unavailable"});
+    try {
+      return res.status(200).json(await loadStatus({mailboxToken, sourceToken:process.env.THREAD_SOURCE_READ_TOKEN}));
+    } catch {
+      return res.status(502).json({error:"Private status temporarily unavailable"});
+    }
+  }
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Cache-Control", "public, s-maxage=45, stale-while-revalidate=60");
   if (req.method !== "GET") {
-    res.setHeader("Allow", "GET");
-    return res.status(405).json({ error: "Method not allowed" });
+    res.setHeader("Allow", "GET, POST");
+    return res.status(405).json({error:"Method not allowed"});
   }
   try {
     return res.status(200).json(await loadStatus());
   } catch {
-    return res.status(502).json({
-      error: "Public GitHub telemetry is temporarily unavailable",
-      source: "public-github-read-only"
-    });
+    return res.status(502).json({error:"Public source status temporarily unavailable"});
   }
 };
 

@@ -1,6 +1,6 @@
 "use strict";
 
-const state = { data: null, filter: "all", loading: false, error: null };
+const state = { data: null, filter: "all", loading: false, error: null, epoch: 0 };
 const $ = id => document.getElementById(id);
 const SHA = /^[0-9a-f]{40}$/;
 const ACTION_LABELS = {
@@ -329,20 +329,26 @@ function renderAll() {
 async function refresh() {
   if (state.loading) return;
   state.loading=true;
+  const epoch=state.epoch;
   $("refreshBtn").disabled=true;
   try {
-    const response=await fetch("/api/status",{
+    const privateStatus=privateState.connected && privateState.diagnostics && odinRoute.bridge;
+    const data=privateStatus ? await authenticatedPost("/api/status",{},privateState.token) : await (async()=>{
+      const response=await fetch("/api/status",{
       headers:{"Accept":"application/json"},cache:"no-store",
       signal:AbortSignal.timeout(12000)
     });
-    if (!response.ok) throw new Error("Status endpoint unavailable");
-    const data=await response.json();
+      if (!response.ok) throw new Error("Status endpoint unavailable");
+      return response.json();
+    })();
+    if (epoch!==state.epoch) return;
     if (!SHA.test(data.main_sha) || !Array.isArray(data.receipts)
         || !Array.isArray(data.requests) || !Array.isArray(data.checks)) {
       throw new Error("Unexpected status data");
     }
     state.data=data;state.error=null;
   } catch (error) {
+    if (epoch!==state.epoch) return;
     state.error=error;
     if (!state.data) {
       $("bridgeState").textContent="Unavailable";
@@ -391,7 +397,6 @@ document.addEventListener("visibilitychange",()=>{
 setInterval(()=>{
   if (document.visibilityState==="visible") refresh();
 },60000);
-refresh();
 
 
 // Private bearer auth still uses an in-memory session. On explicit opt-in,
@@ -466,7 +471,7 @@ function renderSecureState() {
   } else {
     $("accessState").textContent="Authenticated for this tab. Cloud AI: "
       +(p.cloud?"ready":"check model and budget configuration")
-      +" · Public diagnostics: "+(p.diagnostics?"ready":"needs GitHub token");
+      +" · Private diagnostics: "+(p.diagnostics?"ready":"needs private mailbox token");
   }
   $("cloudChatBanner").textContent=ready&&p.cloud
     ? "Cloud AI available · Separate from this ChatGPT app thread"
@@ -474,7 +479,8 @@ function renderSecureState() {
   if(p.pending){
     const id=p.pending.id;
     const req=state.data?.requests?.find(item=>item.id===id);
-    const response=state.data?.receipts?.find(item=>item.id===id);
+    const response=req && req.stage!=="waiting_for_odin" && req.stage!=="expired_without_response"
+      ? state.data?.receipts?.find(item=>item.id===id && item.action===p.pending.action) : null;
     let status="Awaiting Odin: "+p.pending.action+" · "+id.slice(-8);
     if(response)status="Odin receipt: "+response.status+" · "
       +readableAction(response.action)+" · "+time(response.checked_at);
@@ -513,6 +519,13 @@ async function connectPrivateAccess(token){
   privateState.cloud=result.cloud_chat_configured===true;
   privateState.diagnostics=result.device_diagnostics_configured===true;
   $("accessToken").value="";
+  void refresh();
+}
+function clearPrivateStatus(){
+  state.epoch++;
+  if(state.data?.source==="private-mailbox-read-only") state.data=null;
+  privateState.pending=null;
+  renderAll();
 }
 function lockPrivateAccess(){
   window.dispatchEvent(new Event("odin-session-lock"));
@@ -523,6 +536,7 @@ function lockPrivateAccess(){
   privateState.connected=false;
   privateState.cloud=false;
   privateState.diagnostics=false;
+  clearPrivateStatus();
   $("accessToken").value="";
   $("vaultUnlockPassword").value="";
   $("vaultSavePassword").value="";
@@ -703,4 +717,9 @@ connectPrivateAccess(null).then(()=>{
   renderVaultUI();
 }).catch(()=>{});
 
-window.addEventListener("odin-route-change",renderSecureState);
+window.addEventListener("odin-route-change",()=>{
+  if(!odinRoute.bridge)clearPrivateStatus();
+  renderSecureState();
+  void refresh();
+});
+void refresh();

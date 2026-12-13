@@ -1,9 +1,8 @@
 "use strict";
 const {randomBytes} = require("node:crypto");
 const {protect} = require("../lib/access");
-const API = "https://api.github.com/repositories/1414399089";
-const ACTIONS = new Set(["ping","repo_status","services","stage5_health","checks","verify_release","preflight_release","odin_health","worker_probe"]);
-const SHA=/^[0-9a-f]{40}$/;
+const API = "https://api.github.com/repositories/1464749309";
+const ACTIONS = new Set(["ping","stage5_health"]);
 const iso=date=>date.toISOString().replace(/\.\d{3}Z$/,"Z");
 function parseAction(body){
   if (!body || typeof body!=="object" || Array.isArray(body)
@@ -11,20 +10,16 @@ function parseAction(body){
     || !ACTIONS.has(body.action)) return null;
   return body.action;
 }
-function buildRequest(action, expectedSha=null, now=new Date()){
+function buildRequest(action, now=new Date()){
   const id=randomBytes(16).toString("hex");
   const body={version:1,id,action,
     created_at:iso(now),expires_at:iso(new Date(now.getTime()+15*60*1000))};
-  if (action==="verify_release" || action==="preflight_release"){
-    if (!SHA.test(expectedSha||""))throw Error("Invalid source revision");
-    body.expected_sha=expectedSha;
-  }
   return body;
 }
 module.exports = async function handler(req,res) {
   if (!protect(req,res))return;
-  const token=process.env.ODIN_GITHUB_TOKEN;
-  if(!token)return res.status(503).json({error:"GitHub diagnostics are not configured"});
+  const token=process.env.ODIN_PRIVATE_MAILBOX_TOKEN;
+  if(!token)return res.status(503).json({error:"Private GitHub diagnostics are not configured"});
   const action=parseAction(req.body);
   if(!action)return res.status(400).json({error:"Unsupported action"});
   const headers={
@@ -35,16 +30,7 @@ module.exports = async function handler(req,res) {
     "User-Agent":"Odin-Control-Verified-Diagnostics"
   };
   try {
-    let sha=null;
-    if(action==="verify_release" || action==="preflight_release"){
-      const check=await fetch(API+"/branches/main",{
-        headers,redirect:"error",signal:AbortSignal.timeout(8000)
-      });
-      if(!check.ok)throw Error("Cannot verify revision");
-      sha=(await check.json())?.commit?.sha;
-      if(!SHA.test(sha||""))throw Error("Untrusted revision");
-    }
-    const request=buildRequest(action,sha);
+    const request=buildRequest(action);
     const path="bridge/requests/"+request.id+".json";
     const payload={
       branch:"odin-bridge-inbox",
@@ -59,7 +45,6 @@ module.exports = async function handler(req,res) {
     return res.status(202).json({
       accepted:true,id:request.id,action:request.action,
       created_at:request.created_at,expires_at:request.expires_at,
-      expected_sha:request.expected_sha||null,
       status:"waiting_for_odin",device_completed:false
     });
   } catch {

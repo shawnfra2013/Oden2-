@@ -7,7 +7,7 @@ module.exports=function handler(req,res){
   return res.status(200).json({
     authenticated:true,
     cloud_chat_configured:require("../lib/chat-budget").configured() && Boolean(openAiApiKey() && process.env.ODIN_OPENAI_MODEL),
-    device_diagnostics_configured:Boolean(process.env.ODIN_GITHUB_TOKEN),
+    device_diagnostics_configured:Boolean(process.env.ODIN_PRIVATE_MAILBOX_TOKEN),
     private_odin_conversation_connected:false,
     exact_chatgpt_thread_connected:false,
     arbitrary_shell_enabled:false

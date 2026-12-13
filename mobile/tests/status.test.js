@@ -70,7 +70,7 @@ test("dashboard has gated conversation and controls", () => {
 
 test("API only permits GET",async()=>{
   let status=null,body=null,allow=null;
-  const req={method:"POST"};
+  const req={method:"PATCH"};
   const res={
     setHeader(key,value){if(key==="Allow")allow=value;},
     status(value){status=value;return this;},
@@ -78,7 +78,7 @@ test("API only permits GET",async()=>{
   };
   await app(req,res);
   assert.equal(status,405);
-  assert.equal(allow,"GET");
+  assert.equal(allow,"GET, POST");
   assert.equal(body.error,"Method not allowed");
 });
 
@@ -91,38 +91,58 @@ test("combined health drops arbitrary service data and updater messages", () => 
   assert.deepEqual(result, {services:{"odin-git-sync":{state:"running",pid:42,uptime_s:15}}});
 });
 
-test("status resolves the renamed public repo by ID and keeps matching CI links", async (t) => {
+test("public status reads only source; authenticated status keeps source and mailbox keys separate", async (t) => {
   const seen = [];
-  let repoId = 1414399089;
-  t.mock.method(globalThis, "fetch", async (url, options) => {
+  let repoId = 1414399089, isPrivate=false, testingAnonymous=false;
+  const src = "https://api.github.com/repositories/1414399089";
+  const mailbox = "https://api.github.com/repositories/1464749309";
+  t.mock.method(globalThis,"fetch",async(url,options)=>{
     seen.push(url);
-    assert.equal(options.headers.Authorization, undefined);
-    const urlPath = new URL(url).pathname;
+    assert.equal(options.redirect,"error");
+    const box=url.startsWith(mailbox+"/");
+    assert.ok(box || url===src || url.startsWith(src+"/"));
+    assert.equal(options.headers.Authorization,box?"Bearer bridge-fixture":isPrivate&&!testingAnonymous?"Bearer source-fixture":undefined);
+    const u=new URL(url);
     let body;
-    if (urlPath === "/repositories/1414399089") {
-      body = {id:repoId, full_name:"shawnfra2013/Thread", private:false};
-    } else if (urlPath.endsWith("/branches/main")) {
-      body = {commit:{sha:"b".repeat(40)}};
-    } else if (urlPath.endsWith("/actions/runs")) {
-      body = {workflow_runs:[
-        {id:11,html_url:"https://github.com/shawnfra2013/Thread/actions/runs/11"},
-        {id:12,html_url:"https://github.com/shawnfra2013/Thread/actions/runs/13"},
-      ]};
-    } else if (urlPath.endsWith("/commits")) {
-      body = new URL(url).searchParams.get("sha") === "odin-bridge-outbox" ?
-        [{commit:{message:"Odin bridge response "+id}}] : [];
+    if (url===src) body={id:repoId,full_name:"shawnfra2013/Thread",private:isPrivate};
+    else if (u.pathname.endsWith("/branches/main")) body={commit:{sha:"b".repeat(40)}};
+    else if (u.pathname.endsWith("/actions/runs")) body={workflow_runs:[
+      {id:11,html_url:"https://github.com/shawnfra2013/Thread/actions/runs/11"},
+      {id:12,html_url:"https://github.com/shawnfra2013/Thread/actions/runs/13"}]};
+    else if (u.pathname.endsWith("/commits")) {
+      assert.ok(box);body=u.searchParams.get("sha")==="odin-bridge-outbox"?
+        [{commit:{message:"Odin bridge response "+id}}]:[];
     } else {
-      assert.equal(url, "https://raw.githubusercontent.com/shawnfra2013/Thread/odin-bridge-outbox/bridge/responses/"+id+".json");
-      body = {id,action:"ping",status:"complete",checked_at:now,result:{alive:true}};
+      assert.equal(u.pathname,"/repositories/1464749309/contents/bridge/responses/"+id+".json");
+      body={encoding:"base64",content:Buffer.from(JSON.stringify({id,action:"ping",status:"complete",checked_at:now,result:{alive:true}})).toString("base64")};
     }
     return {ok:true,json:async()=>body};
   });
-  const result = await app._test.loadStatus();
+  const pub=await app._test.loadStatus();
+  assert.deepEqual(pub.receipts,[]);
+  assert.deepEqual(pub.requests,[]);
+  assert.ok(seen.every(x=>x===src||x.startsWith(src+"/")));
+  isPrivate=true;
+  const lockedCount=seen.length;
+  testingAnonymous=true;
+  await assert.rejects(app._test.loadStatus(),/repository identity/);
+  testingAnonymous=false;
+  assert.equal(seen.length,lockedCount+1);
+  const result=await app._test.loadStatus({sourceToken:"source-fixture",mailboxToken:"bridge-fixture"});
   assert.equal(result.receipts[0].result.alive,true);
   assert.equal(result.checks[0].url,"https://github.com/shawnfra2013/Thread/actions/runs/11");
   assert.equal(result.checks[1].url,null);
-  const num = seen.length;
-  repoId = 1;
-  await assert.rejects(app._test.loadStatus(),/repository identity/);
+  const num=seen.length;
+  repoId=1;
+  await assert.rejects(app._test.loadStatus({sourceToken:"source-fixture",mailboxToken:"bridge-fixture"}),/repository identity/);
   assert.equal(seen.length,num+1);
+});
+
+test("private telemetry cannot be read without the authenticated same-origin POST", async (t)=>{
+  t.mock.method(globalThis,"fetch",async()=>assert.fail("No upstream fetch on an unauthorized request"));
+  let status,cache;
+  const res={setHeader(k,v){if(k==="Cache-Control")cache=v;},status(n){status=n;return this;},json(){}};
+  await app({method:"POST",headers:{origin:"https://untrusted.example"},body:{}},res);
+  assert.equal(status,403);
+  assert.equal(cache,"no-store, private");
 });
