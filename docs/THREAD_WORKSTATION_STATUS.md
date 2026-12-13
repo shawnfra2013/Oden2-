@@ -4,6 +4,8 @@ The Thread status row is separate from the local task queue. It renders a fresh,
 bounded snapshot or explicitly says that the feed is stale/unavailable. Zero
 counts are shown only for a valid fresh snapshot. No progress percentages or
 completion claims are inferred from old local checks or a notification alone.
+When a snapshot expires, the live counts become unknown. A validated receipt
+and its run link stay visible, explicitly labeled as dated history.
 
 The Workstation reads only `.thread-job-status.json` in its own private home.
 The authenticated local status endpoint cannot write it or choose another path.

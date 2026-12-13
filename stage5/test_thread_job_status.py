@@ -20,10 +20,20 @@ class ThreadJobStatusTests(unittest.TestCase):
 
     def test_stale_and_invalid_feed_cannot_echo_counts(self):
         snap = {"schema": 1, "observed_at": 1000, "jobs": []}
-        self.assertEqual(validate_snapshot(snap, 1046), {"state": "stale"})
+        self.assertEqual(validate_snapshot(snap, 1046), {"state": "stale", "observed_at": 1000, "receipt": None})
         self.assertEqual(validate_snapshot(snap, 994), {"state": "unavailable"})
         job = {"id": "a" * 32, "state": "running", "run_id": "42"}
         for jobs in ([job, job], [dict(job, run_id=None)], [dict(job, run_id="https://untrusted.test")],
                      [dict(job, state="PASS")], [dict(job, token="redacted-fixture")]):
             with self.assertRaises(ValueError):
                 validate_snapshot(dict(snap, jobs=jobs), 1000)
+
+    def test_expired_receipt_is_history_without_live_counts_or_jobs(self):
+        job = {"id": "a" * 32, "state": "completed", "run_id": "42"}
+        receipt = {"id": "51", "at": 998, "run_id": "42"}
+        snap = {"schema": 1, "observed_at": 1000, "jobs": [job], "receipt": receipt}
+        self.assertEqual(validate_snapshot(snap, 1045)["counts"]["completed"], 1)
+        self.assertEqual(validate_snapshot(snap, 1046),
+                         {"state": "stale", "observed_at": 1000, "receipt": receipt})
+        with self.assertRaises(ValueError):
+            validate_snapshot(dict(snap, receipt=dict(receipt, run_id="43")), 1046)
