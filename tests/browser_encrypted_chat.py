@@ -230,9 +230,16 @@ with sync_playwright() as w:
     assert page.input_value("#note") == "Sample fact" and not page.is_checked("#useNote")
     page.check("#useNote")
     page.check("#quick")
+    assert not page.locator("#includeWorkstationStatus").is_checked()
+    page.check("#includeWorkstationStatus")
     page.fill("#message", "use project note")
-    page.click("#send")
+    with page.expect_request(lambda req: req.url.endswith("/api/chat") and req.method == "POST") as request:
+        page.click("#send")
+    reference = request.value.post_data_json["local_options"]["reference"]
+    assert reference.startswith("Sample fact\n\nWorkstation status")
+    assert "Local: no verified check yet" in reference and "Bridge: no fresh update" in reference
     page.locator('#answer').filter(has_text='USE PROJECT NOTE').wait_for()
+    assert not page.locator("#includeWorkstationStatus").is_checked()
     page.click("#forgetNote")
     page.reload()
     assert page.input_value("#note") == ""
