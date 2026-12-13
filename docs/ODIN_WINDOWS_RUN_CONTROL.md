@@ -66,7 +66,11 @@ Probe errors stop the job with a sanitized reason.
 
 Run `python -B -m unittest discover -s tests -p "test_odin_windows_run_control.py" -v`.
 This suite exercises competing starts, resumes and dispatches, real process
-exit, lease fencing, pause at the boundary, isolation, and terminal failure.
+exit before a receipt and after terminal commit (before the caller gets a
+response), lease fencing, pause at the boundary, isolation, and terminal failure.
+After a lost completion response, inspect the same job ID before retrying.
+The test verifies that reopening returns the original ordered receipts and
+repeating Start, Resume or Dispatch admits no new probe.
 
 A later Workstation integration must preserve the existing exact Host,
 loopback Origin, request header and HTTP-only session-cookie guards before

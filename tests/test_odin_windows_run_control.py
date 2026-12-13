@@ -107,6 +107,40 @@ with patch.object(Itinerary, "_probe", side_effect=lambda *_: os._exit(24)):
             finish = recovered.dispatch(JOB)
         self.assertEqual([r["step"] for r in finish["receipts"]], list(STEPS))
 
+    def test_lost_completion_response_does_not_run_another_probe(self):
+        before = self.control.start(JOB)["receipts"]
+        for _ in STEPS[:-1]:
+            before = self.control.dispatch(JOB)["receipts"]
+
+        # Exit after the last receipt reached disk, before returning a result.
+        child = """
+import os
+import sys
+from scripts.odin_windows_run_control import RunControl
+
+result = RunControl(sys.argv[1]).dispatch(sys.argv[2])
+os._exit(25 if result["state"] == "complete" else 26)
+"""
+        result = subprocess.run([sys.executable, "-B", "-c", child, str(self.root), JOB],
+                                capture_output=True, timeout=12, check=False)
+        self.assertEqual(result.returncode, 25, result.stderr.decode(errors="replace"))
+        self.assertEqual(result.stdout, b"")
+        reopened = RunControl(self.root)
+        receipt = reopened.status(JOB)
+        self.assertEqual(receipt["state"], "complete")
+        self.assertEqual(receipt["receipts"][:-1], before)
+        self.assertEqual([row["step"] for row in receipt["receipts"]], list(STEPS))
+        self.assertEqual(receipt["last_receipt"]["evidence"],
+                         {"ordered_prior_receipts": len(STEPS) - 1, "prior_checks_passed": True})
+
+        # Independently count real admission to the probe, not just journal rows.
+        with patch.object(Itinerary, "_probe", autospec=True) as replay:
+            for action in (reopened.start, reopened.resume, reopened.dispatch, reopened.status):
+                observed = action(JOB)
+                self.assertEqual(observed["state"], "complete")
+                self.assertEqual(observed["receipts"], receipt["receipts"])
+            replay.assert_not_called()
+
     def test_expired_worker_cannot_commit_over_recovered_step(self):
         self.control.start(JOB)
         with patch("scripts.odin_windows_run_control.time.time", return_value=100):
