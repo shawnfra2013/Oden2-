@@ -42,3 +42,16 @@ original receipts. The route and previews were disabled after testing.
 Host-side interruption before commit remains unverified; local SQLite rollback
 passed. No production rollout or model autonomy is implied. Do not enable
 this Worker for regular use before identifying its approved caller and job.
+
+## Next job input: public GitHub snapshot evidence
+
+The existing snapshot workflow now includes `evidence-v1.json` alongside
+its two Markdown reports. Data is limited to repository, workflow, exact
+revision, observation time and a pinned source-check run. No issue titles,
+private/device state, tokens or raw errors enter this file. The offline
+validator refuses unexpected identity/version, stale/future snapshots and
+missing evidence, and distinguishes pending, passed and failed source CI.
+Before use, the caller must confirm this is the actual GitHub artifact for
+the expected snapshot workflow run; a self-declared JSON identity is not
+provenance. This change does not connect the cloud job to GitHub or change
+any Cloudflare route or schedule.

@@ -5,11 +5,15 @@ import argparse
 import json
 import os
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.request import Request, urlopen
 
-API = "https://api.github.com/repos/shawnfra2013/Oden2-"
+REPOSITORY = "shawnfra2013/Oden2-"
+API = "https://api.github.com/repos/" + REPOSITORY
+CHECKS = "Odin Checks"
+WORKFLOW = "odin-project-snapshot.yml"
+MAX_EVIDENCE_AGE = timedelta(hours=36)
 SHA = re.compile(r"^[0-9a-f]{40}$")
 ISSUE_URL = "https://github.com/shawnfra2013/Oden2-/issues"
 
@@ -31,7 +35,7 @@ def collect(fetch=fetch_json, now=None) -> dict:
     observed = now or datetime.now(UTC)
     state = {
         "observed_at": observed.isoformat(timespec="seconds").replace("+00:00", "Z"),
-        "main_sha": None, "source_ci": "unverified", "issues": [], "errors": [],
+        "main_sha": None, "source_ci": "unverified", "source_run": None, "issues": [], "errors": [],
         "device": "not checked: private mailbox excluded from public artifacts",
         "phone": "not verified by source CI; real cellular test required",
     }
@@ -47,10 +51,21 @@ def collect(fetch=fetch_json, now=None) -> dict:
         try:
             runs = fetch(API + "/actions/runs?branch=main&per_page=40").get("workflow_runs", [])
             matches = [r for r in runs if r.get("head_sha") == state["main_sha"]
-                       and r.get("event") == "push" and r.get("name") == "Odin Checks"]
+                       and r.get("event") == "push" and r.get("name") == CHECKS]
             if matches:
                 latest = sorted(matches, key=lambda r: r.get("created_at") or "", reverse=True)[0]
                 conclusion = latest.get("conclusion")
+                run_id, started = latest.get("id"), latest.get("created_at")
+                if type(run_id) is int and 0 < run_id < 2**53 and isinstance(started, str):
+                    status = latest.get("status")
+                    state["source_run"] = {
+                        "id": run_id, "revision": state["main_sha"], "created_at_utc": started,
+                        "status": status if status in ("queued", "in_progress", "completed") else "unknown",
+                        "conclusion": conclusion if conclusion in (
+                            "success", "failure", "cancelled", "timed_out", "skipped",
+                            "neutral", "action_required", "startup_failure", "stale"
+                        ) else None,
+                    }
                 state["source_ci"] = (
                     "passed exact main SHA" if latest.get("status") == "completed"
                     and conclusion == "success"
@@ -74,6 +89,68 @@ def collect(fetch=fetch_json, now=None) -> dict:
     except (ValueError, TypeError, KeyError, OSError, TimeoutError) as exc:
         state["errors"].append("issues unavailable: " + type(exc).__name__)
     return state
+
+
+def public_evidence(state: dict) -> dict:
+    """Export evidence only: no free-form errors, issue content or device state."""
+    return {
+        "schema_version": 1, "repository": REPOSITORY, "workflow": WORKFLOW,
+        "observed_at_utc": state["observed_at"], "revision": state["main_sha"],
+        "source_run": state["source_run"],
+    }
+
+
+def _utc_timestamp(value):
+    if not isinstance(value, str) or len(value) != 20 or not value.endswith("Z"):
+        raise ValueError("Expected seconds-precision UTC timestamp")
+    parsed = datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
+    if parsed.strftime("%Y-%m-%dT%H:%M:%SZ") != value:
+        raise ValueError("Noncanonical timestamp")
+    return parsed
+
+
+def evaluate_evidence(evidence, expected_sha: str, *, now=None) -> dict:
+    """Grade downloaded evidence. Caller must verify GitHub artifact provenance separately."""
+    if not isinstance(expected_sha, str) or not SHA.fullmatch(expected_sha):
+        raise ValueError("Expected an exact commit SHA")
+
+    def unverified(reason):
+        return {"status": "UNVERIFIED", "reason": reason}
+
+    if (not isinstance(evidence, dict) or type(evidence.get("schema_version")) is not int
+            or evidence["schema_version"] != 1 or evidence.get("repository") != REPOSITORY
+            or evidence.get("workflow") != WORKFLOW):
+        return unverified("unexpected_source_or_schema")
+    if evidence.get("revision") != expected_sha:
+        return unverified("revision_unavailable" if evidence.get("revision") is None else "revision_mismatch")
+    current = now or datetime.now(UTC)
+    if current.tzinfo is None:
+        raise ValueError("Current time must specify a timezone")
+    try:
+        observed = _utc_timestamp(evidence.get("observed_at_utc"))
+    except ValueError:
+        return unverified("invalid_observed_time")
+    if not timedelta(0) <= current - observed <= MAX_EVIDENCE_AGE:
+        return unverified("future_snapshot" if observed > current else "stale_snapshot")
+    run = evidence.get("source_run")
+    if (not isinstance(run, dict) or run.get("revision") != expected_sha
+            or type(run.get("id")) is not int or not 0 < run["id"] < 2**53):
+        return unverified("missing_matching_run")
+    try:
+        if _utc_timestamp(run.get("created_at_utc")) > observed:
+            return unverified("run_after_observation")
+    except ValueError:
+        return unverified("invalid_run_time")
+    link = f"https://github.com/{REPOSITORY}/actions/runs/{run['id']}"
+    if run.get("status") in ("queued", "in_progress"):
+        return {"status": "PENDING", "reason": "exact_run_not_complete", "run_url": link}
+    if run.get("status") != "completed":
+        return unverified("unknown_run_status")
+    if run.get("conclusion") == "success":
+        return {"status": "PASS", "reason": "exact_source_check_passed", "run_url": link}
+    if run.get("conclusion") in ("failure", "cancelled", "timed_out", "startup_failure"):
+        return {"status": "FAIL", "reason": "exact_source_check_failed", "run_url": link}
+    return unverified("check_not_passed")
 
 
 def render_status(state: dict) -> str:
@@ -134,7 +211,10 @@ def main() -> int:
     args.output_dir.mkdir(parents=True, exist_ok=True)
     (args.output_dir / "status.md").write_text(render_status(state), encoding="utf-8")
     (args.output_dir / "handoff.md").write_text(render_handoff(state), encoding="utf-8")
-    print("Wrote public status and handoff; private device and phone verification remain separate")
+    (args.output_dir / "evidence-v1.json").write_text(
+        json.dumps(public_evidence(state), indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    print("Wrote public status, handoff and evidence; private device and phone verification remain separate")
     return 0
 
 
