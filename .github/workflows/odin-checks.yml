@@ -82,6 +82,9 @@ jobs:
         with:
           node-version: "22"
 
+      - name: Verify Threader native run identity offline
+        run: node --test cloud/threader-native-identity/github-oidc.test.mjs
+
       - name: Install mobile dependencies
         run: npm ci --prefix mobile --no-audit --no-fund --ignore-scripts
 
