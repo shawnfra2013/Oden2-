@@ -74,13 +74,16 @@
 <pre id="tasks">Loading task counts...</pre>
 <p class="muted">Local Workstation tasks only.</p>
 <section aria-labelledby="threadQueueHeading">
-  <h3 id="threadQueueHeading">Thread verification pilot</h3>
-  <p class="muted">One read-only check, not the full Thread queue.</p>
+  <h3 id="threadQueueHeading">Bridge activity</h3>
   <p id="threadQueueStatus" role="status">Checking the private Thread feed…</p>
-  <button id="threadQueueRefresh" type="button">Refresh Thread status</button>
-  <ul id="threadQueueJobs"></ul>
-  <h4>Ping activity and next action</h4>
-  <p id="threadPingActivity" role="status">No current ping activity available.</p>
+  <p id="threadPingActivity" role="status">No current ping evidence.</p>
+  <details>
+    <summary>Details</summary>
+    <p class="muted">This feed covers the verification pilot, not the full queue.</p>
+    <p id="threadQueueMeta" class="muted"></p>
+    <ul id="threadQueueJobs"></ul>
+  </details>
+  <button id="threadQueueRefresh" type="button">Refresh status</button>
 </section>
 </section>
 <section class="card" id="session">
