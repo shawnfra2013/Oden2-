@@ -206,7 +206,7 @@ class Handler(BaseHTTPRequestHandler):
         if not token or not hmac.compare_digest(supplied, token):
             self.json_body(403, {"error": "Session authentication required"})
             return
-        if urlsplit(self.path).path not in {"/api/chat", "/api/ui-edits"}:
+        if urlsplit(self.path).path not in {"/api/chat", "/api/ui-edits", "/api/thread-status"}:
             self.json_body(404, {"error": "Not found"})
             return
         if self.headers.get("Content-Type") != "application/json":
@@ -221,6 +221,12 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             data = json.loads(self.rfile.read(length))
+            if urlsplit(self.path).path == "/api/thread-status":
+                if data != {}:
+                    raise ValueError("Invalid status request")
+                from thread_job_status import read_status
+                self.json_body(200, read_status())
+                return
             if urlsplit(self.path).path == "/api/ui-edits":
                 from scripts.odin_ui_edits import approve
                 if not isinstance(data, dict) or set(data) != {"settings", "version"}:
