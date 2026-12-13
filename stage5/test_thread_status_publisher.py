@@ -13,8 +13,10 @@ class PublisherTests(unittest.TestCase):
                    display_title=TITLE, head_branch="main", head_sha=sha, run_attempt=1,
                    actor={"login": "shawnfra2013"}, repository={"id": REPO_ID},
                    head_repository={"id": REPO_ID}, status="queued")
-        state = lambda evidence, receipt=None: validate_snapshot(
-            build_status("123", sha, evidence, receipt, 1000), 1000)["jobs"][0]["state"]
+        def state(evidence, receipt=None):
+            return validate_snapshot(
+                build_status("123", sha, evidence, receipt, 1000), 1000
+            )["jobs"][0]["state"]
         self.assertEqual(state(run), "queued")
         self.assertEqual(state(dict(run, status="in_progress")), "running")
         complete = dict(run, status="completed", conclusion="success")
