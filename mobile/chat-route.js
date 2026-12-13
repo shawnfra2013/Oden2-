@@ -15,8 +15,8 @@ const odinRoute = (() => {
     el("onlineChatPanel").hidden=prefs.model!=="cloud";
     el("deviceWorkPanel").hidden=!prefs.bridge || prefs.mode!=="work";
     el("routeStatus").textContent = prefs.model==="cloud" ? "Online model · Uses the host’s cloud API budget." :
-      prefs.bridge ? "Odin handheld · Uses your local model over the private mailbox." :
-      "Bridge off. Turn it on to reach the handheld from this phone. On Odin itself, local chat works offline.";
+      prefs.bridge ? "Odin 2 handheld · Uses your local model over the private mailbox." :
+      "Bridge off. Turn it on to reach the handheld from this phone. On Odin 2 itself, local chat works offline.";
     el("modeStatus").textContent=prefs.mode==="plan"?"Plan gives you steps. Device actions are paused.":"Work drafts the requested result. Choose a device action separately.";
   }
   function change() {

@@ -61,7 +61,7 @@
     try {
       if (!privateState.connected) throw Error("Unlock private access first");
       const key = await state("key");
-      if (!key) throw Error("Pair this browser with Odin first");
+      if (!key) throw Error("Pair this browser with Odin 2 first");
       let pending = await state("pending");
       if (!pending) {
         const draft = el("sealedQuestion").value.trim();
@@ -83,7 +83,7 @@
         const result = await post({id:pending.id});
         if (result.failed === true) {
           const label = result.state === "expired" ? "expired" : "not completed";
-          throw Error("Odin request " + label + ". The encrypted draft remains saved; dismiss it before sending a new request.");
+          throw Error("Odin 2 request " + label + ". The encrypted draft remains saved; dismiss it before sending a new request.");
         }
         if (result.sealed) {
           const data = bytes(result.sealed);
@@ -94,7 +94,7 @@
           status("Reply received from your local model");
           return;
         }
-        status("Waiting for Odin…");
+        status("Waiting for Odin 2…");
         await new Promise(r=>setTimeout(r,5000));
       }
       status("Still pending. Check the same message again.");

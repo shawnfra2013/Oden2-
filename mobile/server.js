@@ -57,7 +57,7 @@ function createOdinServer() {
   return createServer({requestTimeout:15000, headersTimeout:10000}, (req, res) => {
     handle(req, res).catch(() => {
       if (res.headersSent) res.destroy();
-      else json(res, 500, {error:"Odin Control could not complete this request"});
+      else json(res, 500, {error:"Thread Mobile could not complete this request"});
     });
   });
 }
@@ -65,6 +65,6 @@ function createOdinServer() {
 if (require.main === module) {
   const port = Number(process.env.ODIN_MOBILE_PORT || "8780");
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw Error("Invalid ODIN_MOBILE_PORT");
-  createOdinServer().listen(port, "127.0.0.1", () => console.log("Odin Control listening on 127.0.0.1:" + port));
+  createOdinServer().listen(port, "127.0.0.1", () => console.log("Thread Mobile listening on 127.0.0.1:" + port));
 }
 module.exports = {createOdinServer};

@@ -8,7 +8,7 @@ const ACTION_LABELS = {
   repo_status: "Repository inspection",
   services: "Service health",
   stage5_health: "AI server health",
-  odin_health: "Odin health",
+  odin_health: "Odin 2 health",
   checks: "Run regression checks",
   verify_release: "Exact-revision verification",
   preflight_release: "Update preflight"
@@ -62,12 +62,12 @@ function currentCI() {
     || checks[0] || null;
 }
 function readableAction(action) {
-  return ACTION_LABELS[action] || "Odin request";
+  return ACTION_LABELS[action] || "Odin 2 request";
 }
 function statusText(entry) {
   const status = entry.stage || entry.status;
   if (status === "complete") return ["Complete", "good"];
-  if (status === "waiting_for_odin") return ["Waiting for Odin", "wait"];
+  if (status === "waiting_for_odin") return ["Waiting for Odin 2", "wait"];
   if (status === "expired" || status === "expired_without_response") return ["Expired", "bad"];
   if (status === "rejected_or_failed") return ["Rejected / failed", "bad"];
   return ["Unknown", ""];
@@ -87,7 +87,7 @@ function renderHero() {
   }
   if (!receipt) {
     $("heroTitle").textContent = "Awaiting device report";
-    $("heroDetail").textContent = "No verified Odin receipt in the recent public mailbox.";
+    $("heroDetail").textContent = "No verified Odin 2 receipt in the recent public mailbox.";
     pill.querySelector(".status-dot").nextSibling.textContent = " Unknown";
     $("lastSeen").textContent = "No recent receipt";
     return;
@@ -102,12 +102,12 @@ function renderHero() {
   $("lastSeen").textContent = time(receipt.checked_at);
   if (!isFresh) {
     $("heroTitle").textContent = "Last seen " + time(receipt.checked_at);
-    $("heroDetail").textContent = "Odin replied previously, but a fresh heartbeat hasn't been observed.";
+    $("heroDetail").textContent = "Odin 2 replied previously, but a fresh heartbeat hasn't been observed.";
   } else if (pending.length) {
-    $("heroTitle").textContent = "Waiting for Odin";
+    $("heroTitle").textContent = "Waiting for Odin 2";
     $("heroDetail").textContent = pending.length + " outstanding bridge request(s). Next poll may deliver a response.";
   } else if (mismatched) {
-    $("heroTitle").textContent = "Odin is responding";
+    $("heroTitle").textContent = "Odin 2 is responding";
     $("heroDetail").textContent = "Device is on an older reported Git revision. No update will run without approval.";
   } else {
     $("heroTitle").textContent = "Bridge is responding";
@@ -167,14 +167,14 @@ function renderSteps() {
       req ? readableAction(req.action) + " · " + time(req.created_at)
         : "No recent bridge request was found",
       req ? "good" : "wait", req ? "Received by GitHub" : "Idle"),
-    step("03", "Odin response",
+    step("03", "Odin 2 response",
       receipt ? readableAction(receipt.action) + " · " + time(receipt.checked_at)
         : "No device receipt has been observed",
       receipt ? "good" : "wait", receipt ? "Receipt" : "Awaiting"),
     step("04", "Revision & test evidence",
-      verified ? "Odin tested the exact current GitHub main revision"
+      verified ? "Odin 2 tested the exact current GitHub main revision"
         : device && device !== d.main_sha
-        ? "Odin reported " + shortSha(device) + " while GitHub is " + shortSha(d.main_sha)
+        ? "Odin 2 reported " + shortSha(device) + " while GitHub is " + shortSha(d.main_sha)
         : "No current exact-commit test confirmation",
       verified ? "good" : "wait", verified ? "Verified" : "Waiting"),
     step("05", "ChatGPT conversation relay",
@@ -235,7 +235,7 @@ function sourceEvents() {
     }
     events.push({
       id:"odin-" + receipt.id,type:"odin",time:receipt.checked_at,
-      title:"Odin · " + readableAction(receipt.action),
+      title:"Odin 2 · " + readableAction(receipt.action),
       sub:detail, state:label, tone
     });
   }
@@ -417,7 +417,7 @@ function clearPrivateChat() {
   pendingCloudTurn=null;
   privateState.history=[];
   $("chatLog").replaceChildren(create("div","empty-state",
-    "New local tab conversation. Nothing was sent to Odin."));
+    "New local tab conversation. Nothing was sent to Odin 2."));
   $("chatSendStatus").textContent="Conversation cleared";
 }
 async function authenticatedPost(path, body, token) {
@@ -475,11 +475,11 @@ function renderSecureState() {
     const id=p.pending.id;
     const req=state.data?.requests?.find(item=>item.id===id);
     const response=state.data?.receipts?.find(item=>item.id===id);
-    let status="Awaiting Odin: "+p.pending.action+" · "+id.slice(-8);
-    if(response)status="Odin receipt: "+response.status+" · "
+    let status="Awaiting Odin 2: "+p.pending.action+" · "+id.slice(-8);
+    if(response)status="Odin 2 receipt: "+response.status+" · "
       +readableAction(response.action)+" · "+time(response.checked_at);
     else if(req?.stage==="expired_without_response")
-      status="Expired without Odin response · "+id.slice(-8);
+      status="Expired without Odin 2 response · "+id.slice(-8);
     $("actionStatus").textContent=status;
   } else {
     $("actionStatus").textContent=ready&&p.diagnostics
@@ -663,7 +663,7 @@ for(const button of document.querySelectorAll("[data-odin-action]")){
     if(!Object.prototype.hasOwnProperty.call(ACTION_LABELS,action))return;
     const intensive=["checks","verify_release"].includes(action);
     if(intensive && !window.confirm(
-      "Submit "+readableAction(action)+"? Odin will run its predefined tests, without modifying the repository."
+      "Submit "+readableAction(action)+"? Odin 2 will run its predefined tests, without modifying the repository."
     ))return;
     privateState.sending=true;
     $("actionStatus").textContent="Submitting "+readableAction(action)+" to GitHub…";
@@ -673,7 +673,7 @@ for(const button of document.querySelectorAll("[data-odin-action]")){
       if(result.accepted!==true||typeof result.id!=="string")
         throw Error("Request not accepted");
       privateState.pending={id:result.id,action};
-      $("actionStatus").textContent="Sent to GitHub · waiting for Odin's next poll";
+      $("actionStatus").textContent="Sent to GitHub · waiting for Odin 2’s next poll";
       await refresh();
     }catch(err){
       $("actionStatus").textContent="Not submitted: "+err.message;
@@ -693,7 +693,7 @@ $("rememberBrowser").addEventListener("click",async()=>{
   try {
     const result=await authenticatedPost("/api/browser-device",{action:"register"},null);
     if (!/^[0-9a-f]{32}$/.test(result.browser_id)) throw Error("Invalid browser ID");
-    $("browserPairState").textContent="Send this browser ID to your Odin project chat for approval: "+result.browser_id;
+    $("browserPairState").textContent="Send this browser ID to your Thread project chat for approval: "+result.browser_id;
   } catch {
     $("browserPairState").textContent="Could not register this browser. Reconnect to your private network and reopen the same HTTPS address in Safari.";
   } finally { button.disabled=false; }

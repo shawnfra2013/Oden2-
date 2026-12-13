@@ -11,7 +11,16 @@ test("standalone phone server mounts the app, preserves private access and retir
   const base = "http://127.0.0.1:" + server.address().port;
   const html = await fetch(base + "/");
   assert.equal(html.status, 200);
-  assert.match(await html.text(), /Odin Control/);
+  const page = await html.text();
+  assert.match(page, /<title>Thread Mobile<\/title>/);
+  assert.match(page, /name="application-name" content="Thread Mobile"/);
+  assert.match(page, /aria-label="Thread Mobile access token"/);
+  assert.doesNotMatch(page, /Odin Control|ODIN<span|Talk to[^>]*>Odin\.</);
+  const response = await fetch(base + "/manifest.webmanifest");
+  assert.equal(response.status, 200);
+  const manifest = await response.json();
+  assert.equal(manifest.name, "Thread Mobile");
+  assert.equal(manifest.short_name, "Thread");
   assert.equal((await fetch(base + "/app.js?v=test")).status, 200);
   assert.equal((await fetch(base + "/api/capabilities")).status, 200);
   for (const path of ["/api/relay", "/api/wake"]) {
