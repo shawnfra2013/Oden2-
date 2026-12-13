@@ -9,6 +9,10 @@ BUDDY = " <details class=\"thread-buddy\" id=\"threadBuddy\">\n  <summary title=
 HANDLER = " function showFramedProgress(s){\n  const box=node(\"threadReadinessProgress\"), bar=node(\"threadReadinessBar\"), count=node(\"threadReadinessCount\");\n  if(!box||!bar||!count)return;\n  const show=!!s&&s.state!==\"idle\";\n  const buddy=node(\"threadBuddyReadiness\"), character=node(\"threadBuddy\");\n  const mood=!s?\"idle\":s.state===\"failed\"||s.state===\"recovery_required\"?\"blocked\":\n   s.expired_claim||s.state===\"step_claimed\"&&s.dispatcher!==\"active\"?\"slow\":\n   s.state===\"step_claimed\"&&s.dispatcher===\"active\"?\"checking\":\"idle\";\n  if(character&&character.dataset.mood!==mood)character.dataset.mood=mood;\n  box.hidden=!show;\n  if(!show){bar.removeAttribute(\"value\");count.textContent=\"\";if(buddy)buddy.textContent=\"No verified local readiness progress yet.\";return;}\n  const passed=s.receipts.filter(r=>r.state===\"passed\").length;\n  bar.value=passed;\n  count.textContent=passed+\" of 3 verified\"+(s.state===\"failed\"?\" · Failed\":\n   s.state===\"paused\"?\" · Paused\":s.state===\"recovery_required\"?\" · Recovery needed\":\"\");\n  if(buddy){\n   const next=Object.hasOwn(labels,s.next_step||\"\")?\" · Next: \"+labels[s.next_step]:\"\";\n   buddy.textContent=(mood===\"slow\"?\"Still waiting\":names[s.state])+\" · \"+count.textContent+next;\n  }\n }\n"
 
 
+ZOOM_CSS = "\n.thread-buddy-enlarge,.thread-buddy-zoom{display:none}\n@supports selector(:popover-open){\n .thread-buddy[open] .thread-buddy-enlarge{display:inline-block}\n .thread-buddy-zoom:popover-open{display:grid;justify-items:center;gap:.5rem;padding:.8rem;\n  max-width:calc(100vw - 2rem);max-height:calc(100dvh - 2rem);overflow:auto;\n  color:var(--ink);background:var(--panel,Canvas);border:1px solid var(--line);border-radius:.8rem}\n .thread-buddy-artwork{display:block;width:min(286px,72vw);height:min(254px,60dvh);\n  background:var(--thread-sprite) center/contain no-repeat}\n}\n"
+ZOOM_MARKUP = "   <button class=\"thread-buddy-enlarge\" type=\"button\" popovertarget=\"threadBuddyZoom\">View larger</button>\n   <div id=\"threadBuddyZoom\" class=\"thread-buddy-zoom\" popover role=\"dialog\" aria-labelledby=\"threadBuddyZoomTitle\">\n    <strong id=\"threadBuddyZoomTitle\">Nado and Tato</strong>\n    <span class=\"thread-buddy-artwork\" aria-hidden=\"true\"></span>\n    <button type=\"button\" popovertarget=\"threadBuddyZoom\" popovertargetaction=\"hide\">Close</button>\n   </div>\n"
+
+
 def once(source, before, after):
     if source.count(before) != 1:
         raise ValueError("Unrecognized Workstation overlay anchor")
@@ -41,11 +45,14 @@ def patch_frame(index, css, readiness, sprite=None):
                        '<span class="thread-buddy-sprite" aria-hidden="true"><i class="thread-drool"></i></span>',
                        buddy, count=1, flags=re.DOTALL)
         buddy = buddy.replace("Rick and Morty", "Nado and Tato")
+        buddy = once(buddy, '   <a href="#readinessCard">See local readiness</a>\n',
+                     '   <a href="#readinessCard">See local readiness</a>\n' + ZOOM_MARKUP)
+        css += ZOOM_CSS
         buddy = once(buddy, "  </summary>", '   <span class="thread-buddy-names" aria-hidden="true">Nado &amp; Tato</span>\n  </summary>')
     index = once(index, chat_anchor, buddy + "\n" + chat_anchor)
     anchor = ' <div class="sidebar-title">Activity</div>'
     index = once(index, anchor, anchor + "\n" + MARKUP)
-    index = once(index, 'href="/style.css"', 'href="/style.css?frame=6"')
+    index = once(index, 'href="/style.css"', 'href="/style.css?frame=7"')
     index = once(index, 'src="/readiness.js"', 'src="/readiness.js?frame=5"')
     readiness = once(readiness, " function render(s){", HANDLER + " function render(s){")
     readiness = once(readiness, "  assertSnapshot(s);\n  snapshot=s;",
