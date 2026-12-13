@@ -16,10 +16,10 @@ if [[ "$(git symbolic-ref --quiet --short HEAD || true)" != "main" ]]; then
 fi
 
 origin="$(git remote get-url origin)"
-if [[ "$origin" != "https://github.com/shawnfra2013/Oden2-.git" && "$origin" != "git@github.com:shawnfra2013/Oden2-.git" ]]; then
-  printf 'STOP: Unexpected origin URL.\n' >&2
-  exit 1
-fi
+case "$origin" in
+  https://github.com/shawnfra2013/Oden2-.git|git@github.com:shawnfra2013/Oden2-.git|https://github.com/shawnfra2013/Thread.git|git@github.com:shawnfra2013/Thread.git) ;;
+  *) printf 'STOP: Unexpected origin URL.\n' >&2; exit 1 ;;
+esac
 
 if ! git diff --quiet || ! git diff --cached --quiet; then
   printf 'STOP: Tracked local changes need review.\n' >&2

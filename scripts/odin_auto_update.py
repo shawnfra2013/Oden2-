@@ -20,14 +20,17 @@ FLAG = ROOT / "state" / "auto-update.enabled"
 RESULT = ROOT / "state" / "auto-update-result.json"
 ROLLOUT_RESULT = ROOT / "state" / "last-auto-rollout.json"
 SAFE_PULL = ROOT / "scripts" / "odin-safe-pull.sh"
-REPO = "shawnfra2013/Oden2-"
+REPO = "shawnfra2013/Oden2-"  # Legacy display name; repository ID is authoritative.
+REPO_ID = 1414399089
 ORIGINS = {
     "git@github.com:shawnfra2013/Oden2-.git",
     "https://github.com/shawnfra2013/Oden2-.git",
+    "git@github.com:shawnfra2013/Thread.git",
+    "https://github.com/shawnfra2013/Thread.git",
 }
 SHA = re.compile(r"[0-9a-f]{40}\Z")
 WORKFLOWS_URL = (
-    "https://api.github.com/repos/" + REPO
+    f"https://api.github.com/repositories/{REPO_ID}"
     + "/actions/workflows/odin-checks.yml/runs?"
     "branch=main&event=push&per_page=3"
 )
@@ -114,7 +117,7 @@ def ci_has_passed(target, payload):
         and run.get("status") == "completed"
         and run.get("conclusion") == "success"
         and isinstance(run.get("head_repository"), dict)
-        and run["head_repository"].get("full_name") == REPO
+        and run["head_repository"].get("id") == REPO_ID
         for run in runs
     )
 

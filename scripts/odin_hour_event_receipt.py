@@ -15,6 +15,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 REPO = "shawnfra2013/Oden2-"
+REPO_ID = 1414399089
+REPO_NAMES = {REPO, "shawnfra2013/Thread"}
 SHA = re.compile(r"[0-9a-f]{40}\Z")
 ACTIONS = frozenset({"opened", "synchronize", "reopened", "ready_for_review", "review_requested"})
 MAX_EVENT_BYTES = 512000
@@ -35,7 +37,8 @@ def capture(event: object, *, run_id: int, attempt: int = 1,
     repository = event.get("repository")
     if not isinstance(pr, dict) or not isinstance(repository, dict):
         raise ValueError("Missing PR or repository")
-    if repository.get("full_name") != REPO:
+    name = repository.get("full_name")
+    if repository.get("id") != REPO_ID or not isinstance(name, str) or name not in REPO_NAMES:
         raise ValueError("Unexpected event repository")
     title = pr.get("title")
     if not isinstance(title, str) or not title.startswith("[ODIN-HOUR]"):
@@ -47,7 +50,7 @@ def capture(event: object, *, run_id: int, attempt: int = 1,
     if not isinstance(head, dict) or not isinstance(base, dict):
         raise ValueError("Missing PR revisions")
     head_repo = head.get("repo")
-    if not isinstance(head_repo, dict) or head_repo.get("full_name") != REPO:
+    if not isinstance(head_repo, dict) or head_repo.get("id") != REPO_ID or head_repo.get("full_name") != name:
         raise ValueError("Cross-repository PR is not eligible")
     head_sha, base_sha = head.get("sha"), base.get("sha")
     if (not isinstance(head_sha, str) or not SHA.fullmatch(head_sha)
@@ -60,12 +63,12 @@ def capture(event: object, *, run_id: int, attempt: int = 1,
         raise ValueError("Capture time must be UTC")
     return {
         "schema": 1, "scope": "github_pr_event_metadata",
-        "repository": REPO, "pr_number": number,
+        "repository": name, "pr_number": number,
         "event_action": event["action"], "event_head_sha": head_sha,
         "event_base_sha": base_sha, "actions_run_id": run_id,
         "run_attempt": attempt,
         "captured_at": observed.isoformat(timespec="seconds").replace("+00:00", "Z"),
-        "evidence_url": f"https://github.com/{REPO}/actions/runs/{run_id}",
+        "evidence_url": f"https://github.com/{name}/actions/runs/{run_id}",
         "head_sha_from_original_github_event": True,
         "work_delivery_head_sha_verified": False,
         "device_action_verified": False,
