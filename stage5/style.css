@@ -32,3 +32,8 @@ header nav a {
 :root[data-odin-accent="teal"] [data-odin-chat-heading]{color:#72ddc8}
 :root[data-odin-accent="gold"] [data-odin-chat-heading]{color:#ffce70}
 :root[data-odin-size="large"] :is(#answer,#sealedAnswer,#message,#sealedQuestion){font-size:1.25rem;line-height:1.6}
+
+@media(prefers-reduced-motion:no-preference){
+ body:has(#threadBuildWatch[data-build-state="in_progress"]) .thread-buddy[data-linked-sprite]:not([data-beat="active"]) .thread-buddy-sprite{animation:thread-build-working 950ms ease-in-out infinite}
+ @keyframes thread-build-working{50%{transform:translateY(-4px)}}
+}
