@@ -14,7 +14,8 @@ MAX_BYTES = 16000
 
 
 def validate_snapshot(raw, now):
-    if (not isinstance(raw, dict) or set(raw) != {"schema", "observed_at", "jobs"}
+    if (not isinstance(raw, dict) or set(raw) not in ({"schema", "observed_at", "jobs"},
+                                                   {"schema", "observed_at", "jobs", "receipt"})
             or type(raw["schema"]) is not int or raw["schema"] != 1
             or type(raw["observed_at"]) is not int
             or not isinstance(raw["jobs"], list) or len(raw["jobs"]) > 20):
@@ -37,7 +38,17 @@ def validate_snapshot(raw, now):
         seen.add(job["id"])
         counts[job["state"]] += 1
         jobs.append(job)
-    return {"state": "fresh", "observed_at": raw["observed_at"], "counts": counts, "jobs": jobs}
+    receipt = raw.get("receipt")
+    if receipt is not None:
+        if (not isinstance(receipt, dict) or set(receipt) != {"id", "at", "run_id"}
+                or not isinstance(receipt["id"], str)
+                or not re.fullmatch(r"[1-9][0-9]{0,19}", receipt["id"])
+                or type(receipt["at"]) is not int or not 0 < receipt["at"] <= raw["observed_at"] + 5
+                or not any(job["run_id"] == receipt["run_id"]
+                           and job["state"] in {"completed", "failed"} for job in jobs)):
+            raise ValueError("Invalid activity receipt")
+    return {"state": "fresh", "observed_at": raw["observed_at"], "counts": counts,
+            "jobs": jobs, "receipt": receipt}
 
 
 def read_status():
