@@ -91,3 +91,12 @@ receipts remain readable by ID, but are not migrated into the current pointer.
 version rollback because an older version had different secrets. Close routes
 first; if rollback is denied, upload the reviewed code with both flags off and
 the current bindings. Do not force a rollback or delete the journal.
+
+### Recovery hook for the fixed job
+
+If the journal reply to Start or Advance is lost, the Worker reads the same
+job once. It returns the stored result with `X-Thread-Result: reconciled`
+only if that job exists for Start or the requested checkpoint is present for
+Advance. Missing, earlier or unreadable evidence still returns UNVERIFIED.
+It does not resend the write, run a model, or advance another step. If the
+client loses the whole HTTP response, it should still read the same job ID.

@@ -94,7 +94,19 @@ export async function handle(req, env) {
     return result === null ? block(404, "job_not_found")
       : json(result.blocked_reason ? 409 : 200, result);
   } catch {
-    // Do not infer failure or success from a lost response. Inspect the same ID.
+    // An uncertain write gets one same-ID read, never a second write.
+    if (action !== "status") {
+      try {
+        const saved = await env.THREAD_JOBS.getByName(id).invoke("status", id);
+        const checkpoint = saved?.receipts?.[Number(ordinal)];
+        if (saved?.job_id === id && saved.schema === 1
+            && (action === "start" || checkpoint?.id === id + ":" + ordinal)) {
+          return json(200, saved, { "X-Thread-Result": "reconciled" });
+        }
+      } catch {
+        // An unavailable journal is not proof the write failed.
+      }
+    }
     return json(503, { status: "UNVERIFIED", reason: "journal_result_unavailable", job_id: id });
   }
 }

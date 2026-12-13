@@ -149,8 +149,12 @@ test("request-to-disk recovery handles replays, disorder and a lost acknowledgme
   assert.deepEqual(await result("GET", "", 200), started);
 
   loseReply = true;
-  assert.equal((await result("POST", "/advance/0", 503)).status, "UNVERIFIED");
+  const recovered = await request("POST", "/advance/0");
+  assert.equal(recovered.status, 200);
+  assert.equal(recovered.headers.get("X-Thread-Result"), "reconciled");
+  const recoveredBody = await recovered.json();
   const saved = await result("GET", "", 200);
+  assert.deepEqual(recoveredBody, saved);
   assert.equal(saved.state, "waiting");
   assert.equal(saved.receipts.length, 1);
   const historical = await Promise.all(Array.from({ length: 16 }, () => result("POST", "/advance/0", 200)));
@@ -285,4 +289,30 @@ test("new failed observations win; late good ones cannot hide them", (t) => {
     assert.equal(snapshotAction(journalRef.storage, "latest", "latest", null, now + 37 * 3600000).status,
       "UNVERIFIED");
   } finally { journalRef.close(); }
+});
+
+test("uncertain step never replays the write or returns an earlier checkpoint as proof", async (t) => {
+  const open = journal(t);
+  const j = open();
+  t.after(() => j.close());
+  jobAction(j.storage, "start", id);
+  jobAction(j.storage, "advance:0", id);
+  const calls = [];
+  const env = { THREAD_JOB_PILOT: "1", THREAD_JOB_SECRET: secret, THREAD_JOBS: {
+    getByName(name) {
+      assert.equal(name, id);
+      return { invoke(action, jobId) {
+        calls.push(action);
+        if (action !== "status") throw Error("lost before commit");
+        return jobAction(j.storage, action, jobId);
+      } };
+    },
+  } };
+  const response = await handle(new Request("https://test.invalid/jobs/" + id + "/advance/1", {
+    method: "POST", headers: { Authorization: "Bearer " + secret },
+  }), env);
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).status, "UNVERIFIED");
+  assert.deepEqual(calls, ["advance:1", "status"]);
+  assert.equal(jobAction(j.storage, "status", id).receipts.length, 1);
 });
