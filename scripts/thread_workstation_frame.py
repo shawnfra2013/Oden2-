@@ -1,6 +1,5 @@
 """Pure patch for the Samsung chat-first overlay, not the classic index."""
 import argparse
-import base64
 import re
 from pathlib import Path
 
@@ -16,6 +15,16 @@ def once(source, before, after):
     return source.replace(before, after, 1)
 
 
+def validate_sprite(sprite):
+    if (not isinstance(sprite, bytes) or not 30 <= len(sprite) <= 12288
+            or sprite[:4] != b"RIFF" or sprite[8:16] != b"WEBPVP8X"
+            or not (sprite[20] & 16) or (sprite[20] & 2)
+            or int.from_bytes(sprite[24:27], "little") + 1 > 160
+            or int.from_bytes(sprite[27:30], "little") + 1 > 160
+            or int.from_bytes(sprite[4:8], "little") + 8 != len(sprite)):
+        raise ValueError("Expected a small, nonanimated, transparent WebP sprite")
+
+
 def patch_frame(index, css, readiness, sprite=None):
     if "thread-framed" in index or "thread-framed" in css or "showFramedProgress" in readiness:
         raise ValueError("Frame already applied or partially staged")
@@ -26,15 +35,8 @@ def patch_frame(index, css, readiness, sprite=None):
     chat_anchor = ' <div class="chat-thread" id="chatThread">'
     buddy = BUDDY
     if sprite is not None:
-        if (not isinstance(sprite, bytes) or not 30 <= len(sprite) <= 12288
-                or sprite[:4] != b"RIFF" or sprite[8:16] != b"WEBPVP8X"
-                or not (sprite[20] & 16) or (sprite[20] & 2)
-                or int.from_bytes(sprite[24:27], "little") + 1 > 160
-                or int.from_bytes(sprite[27:30], "little") + 1 > 160
-                or int.from_bytes(sprite[4:8], "little") + 8 != len(sprite)):
-            raise ValueError("Expected a small, nonanimated, transparent WebP sprite")
-        encoded = base64.b64encode(sprite).decode("ascii")
-        css += "\n.thread-buddy{--thread-sprite:url(data:image/webp;base64," + encoded + ")}\n"
+        validate_sprite(sprite)
+        css += '\n.thread-buddy{--thread-sprite:url("/thread-duo.webp?frame=5")}\n'
         buddy = re.sub(r"<svg\b.*?</svg>",
                        '<span class="thread-buddy-sprite" aria-hidden="true"><i class="thread-drool"></i></span>',
                        buddy, count=1, flags=re.DOTALL)
@@ -42,8 +44,8 @@ def patch_frame(index, css, readiness, sprite=None):
     index = once(index, chat_anchor, buddy + "\n" + chat_anchor)
     anchor = ' <div class="sidebar-title">Activity</div>'
     index = once(index, anchor, anchor + "\n" + MARKUP)
-    index = once(index, 'href="/style.css"', 'href="/style.css?frame=4"')
-    index = once(index, 'src="/readiness.js"', 'src="/readiness.js?frame=4"')
+    index = once(index, 'href="/style.css"', 'href="/style.css?frame=5"')
+    index = once(index, 'src="/readiness.js"', 'src="/readiness.js?frame=5"')
     readiness = once(readiness, " function render(s){", HANDLER + " function render(s){")
     readiness = once(readiness, "  assertSnapshot(s);\n  snapshot=s;",
                      "  assertSnapshot(s);\n  snapshot=s;\n  showFramedProgress(s);")
@@ -52,6 +54,22 @@ def patch_frame(index, css, readiness, sprite=None):
     readiness = once(readiness, "  if(!enabled){clearTimeout(timer);snapshot=null;buttons();return;}",
                      "  if(!enabled){clearTimeout(timer);snapshot=null;showFramedProgress(null);buttons();return;}")
     return index, css.rstrip() + "\n" + CSS, readiness
+
+
+
+def patch_sprite_server(server, sprite):
+    """Add one immutable local image route without changing the CSP."""
+    # Reuse sprite validation by checking the WebP header shape in a single helper.
+    validate_sprite(sprite)
+    if '"/thread-duo.webp"' in server:
+        raise ValueError("Sprite route already staged")
+    lines = [line for line in server.splitlines(keepends=True)
+             if line.startswith('        elif path in {"/app.js"') and '"/readiness.js"' in line]
+    if len(lines) != 1:
+        raise ValueError("Unrecognized Workstation static asset route")
+    route = ('        elif path == "/thread-duo.webp":\n'
+             '            self.send_body(200, bytes.fromhex("' + sprite.hex() + '"), "image/webp")\n')
+    return once(server, lines[0], route + lines[0])
 
 
 def main():
@@ -66,6 +84,10 @@ def main():
         with a.sprite.open("rb") as file:
             sprite = file.read(12289)
     outputs = patch_frame(*(a.source.joinpath(n).read_text(encoding="utf-8") for n in names), sprite=sprite)
+    if sprite is not None:
+        server = a.source.joinpath("server.py").read_text(encoding="utf-8")
+        names += ("server.py",)
+        outputs += (patch_sprite_server(server, sprite),)
     a.candidate.mkdir(exist_ok=False)
     for name, value in zip(names, outputs, strict=True):
         a.candidate.joinpath(name).write_text(value, encoding="utf-8", newline="\n")
