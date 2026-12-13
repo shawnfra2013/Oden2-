@@ -1,5 +1,8 @@
 import os
 import sys
+import tempfile
+import time
+from pathlib import Path
 import unittest
 from unittest.mock import patch
 
@@ -24,6 +27,24 @@ class AdapterTests(unittest.TestCase):
         ]
         with self.assertRaises(TimeoutError):
             adapter.run_bounded(command, {}, deadline=0.2)
+
+    @unittest.skipUnless(os.name == "nt", "Windows Job Object regression")
+    def test_deadline_stops_inference_descendant(self):
+        child = (
+            "import pathlib,sys,time; time.sleep(2); "
+            "pathlib.Path(sys.argv[1]).write_text('orphan', encoding='utf-8')"
+        )
+        worker = (
+            "import subprocess,sys,time; sys.stdin.read(); "
+            "subprocess.Popen([sys.executable,'-c',sys.argv[1],sys.argv[2]]); "
+            "time.sleep(8)"
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            marker = Path(directory) / "marker.txt"
+            with self.assertRaises(TimeoutError):
+                adapter.run_bounded([sys.executable, "-c", worker, child, str(marker)], {}, deadline=0.6)
+            time.sleep(2.2)
+            self.assertFalse(marker.exists(), "worker descendant survived the deadline")
 
     def test_invalid_response(self):
         command = [
