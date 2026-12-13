@@ -10,9 +10,7 @@ The authenticated local status endpoint cannot write it or choose another path.
 A trusted private publisher must atomically write a complete, sanitized snapshot
 with schema 1, an integer Unix observation time, and at most 20 entries containing
 only a 32-hex job ID, a known state, and a numeric GitHub run ID or null. It must
-verify the originating job record and exact run before publishing. This patch
-does not install that publisher, add credentials or give Workstation GitHub
-write access. Do not enable a synthetic feed on a production launcher.
+verify the originating job record and exact run before publishing. The one-shot `stage5/thread_status_publisher.py` adapter verifies a pinned private workflow run and terminal receipt before writing its sanitized snapshot. It needs an owner-provided read-only Actions and pull request credential, supplied only through its process environment, plus the exact reviewed workflow release SHA. Run it under the same private home as Workstation. It does not start jobs, install itself, or give Workstation GitHub write access. Do not enable a synthetic feed on a production launcher.
 
 Acceptance: a real queued and running Thread job, a terminal receipt matched to
 its run, and a disconnected interval must each be observed from Workstation
