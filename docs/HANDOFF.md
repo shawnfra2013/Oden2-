@@ -3,12 +3,15 @@
 ## Thread Workers AI pilot — December 13
 
 [Issue #220](https://github.com/shawnfra2013/Oden2-/issues/220) tracks the
-[one-request probe](THREAD_WORKERS_AI.md). Offline tests cover the expected
-response, blocked config, redirection, and failed requests. The alternative
-private Worker uses a native AI binding, independent of any device and REST
-token. The REST model replied correctly to the synthetic test; the Worker
-and orchestration are still unverified. No chat, bridge routing, or billing
-changes are part of this pilot.
+[one-request probe](THREAD_WORKERS_AI.md) and the separate
+[supervised cloud job](THREAD_SUPERVISED_JOB.md). The protected inference
+Worker returned a real reply and a matching log; the Workers AI binding
+does not require a device or REST token. [Hosted staging recovery and
+rollback](https://github.com/shawnfra2013/Oden2-/issues/220#issuecomment-7669617224)
+passed on source `fd48a365df6da8c75f9b932d91c6272d19ab7960`: one fixed
+job, discarded acknowledgment, replay reconciliation and two preserved
+receipts after rollback. Staging access is off. This is not general chat,
+production job deployment, autonomous execution, or proof of iPhone use.
 
 **Updated:** November 23, 2026 (Central). This is the current human-reviewed checkpoint. Use [the timestamped snapshot workflow](https://github.com/shawnfra2013/Oden2-/actions/workflows/odin-project-snapshot.yml) and the actual GitHub main SHA for subsequent sessions. Historical material is not a deployment guide.
 

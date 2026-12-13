@@ -30,3 +30,15 @@ Offline request-to-disk checks reopen the SQLite journal on each request,
 reject step two before step one, lose one reply after a commit, then replay
 both ordinals sixteen times each. A returned result for another job ID is
 UNVERIFIED. A local fake of the Durable Object binding is not hosted proof.
+
+## Recorded staging result
+
+[Hosted test evidence](https://github.com/shawnfra2013/Oden2-/issues/220#issuecomment-7669617224)
+is pinned to source `fd48a365df6da8c75f9b932d91c6272d19ab7960`.
+A supervised synthetic job recovered its saved checkpoint after the client
+discarded a reply. Four concurrent replays left both receipts unchanged.
+Rolling back disabled access; restoring the tested version returned both
+original receipts. The route and previews were disabled after testing.
+Host-side interruption before commit remains unverified; local SQLite rollback
+passed. No production rollout or model autonomy is implied. Do not enable
+this Worker for regular use before identifying its approved caller and job.

@@ -98,5 +98,6 @@ Live ingress regression: the deployed Worker returned HTTP 401 to the
 anonymous POST, then HTTP 400 to the authenticated bodyless POST because
 Cloudflare exposed it as an empty stream. The repair reads only enough
 to prove EOF and still rejects any bytes, including whitespace. This
-failure never reached the inference binding. Retest the deployed revision
-before marking the Worker inference gate passed.
+failure never reached the inference binding. The [protected hosted reply and matching log](https://github.com/shawnfra2013/Oden2-/issues/220#issuecomment-7668624135)
+then passed on the recorded deployment revision. This does not prove job
+execution; see the separate supervised-job staging record.
