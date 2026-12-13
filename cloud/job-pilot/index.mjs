@@ -1,7 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { init, jobAction } from "./job.mjs";
 import { handle } from "./route.mjs";
-import { reportStatus, startReport, wakeReport } from "./report.mjs";
+import { reportStatus, runReportAlarm, startReport } from "./report.mjs";
 import { initSnapshots, snapshotAction } from "./snapshot.mjs";
 
 export class ThreadJob extends DurableObject {
@@ -27,8 +27,7 @@ export class ThreadJob extends DurableObject {
   }
 
   alarm() {
-    if (this.settings.THREAD_REPORT_PILOT !== "1") return;
-    return this.state.blockConcurrencyWhile(() => wakeReport(this.storage));
+    return this.state.blockConcurrencyWhile(() => runReportAlarm(this.storage, this.settings));
   }
 
   invoke(action, id) {

@@ -6,7 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { init, jobAction } from "./job.mjs";
 import { handle } from "./route.mjs";
-import { reportStatus, startReport, wakeReport } from "./report.mjs";
+import { reportStatus, runReportAlarm, startReport, wakeReport } from "./report.mjs";
 import { initSnapshots, snapshotAction } from "./snapshot.mjs";
 
 const id = "a".repeat(32);
@@ -375,7 +375,7 @@ test("one Start yields one report despite an interrupted checkpoint and duplicat
         return {
           readReport: () => reportStatus(j.storage, now),
           async startReport(jobId, evidence) {
-            await startReport({ ...j.storage, setAlarm: async () => {
+            await startReport({ ...j.storage, sync: async () => {}, setAlarm: async () => {
               if (failAlarm) throw Error("alarm unavailable");
               calls++;
             } }, jobId, evidence, now);
@@ -390,8 +390,19 @@ test("one Start yields one report despite an interrupted checkpoint and duplicat
   ), config);
   try {
     assert.equal((await request("GET", "", { ...env, THREAD_REPORT_PILOT: "0" })).status, 404);
+    const missingRpc = await request("GET", "", { ...env, THREAD_JOBS: { getByName: () => ({}) } });
+    assert.equal(missingRpc.status, 503);
+    assert.equal((await missingRpc.json()).reason, "report_binding_missing");
     assert.equal((await request("POST", "?revision=" + "c".repeat(40))).status, 409);
     assert.equal(calls, 0);
+    const missingSnapshot = await request("POST", "?revision=" + revision, {
+      ...env, THREAD_JOBS: { getByName: (name) => name === "snapshot:project" ? {} : env.THREAD_JOBS.getByName(name) },
+    });
+    assert.equal(missingSnapshot.status, 503);
+    assert.equal((await missingSnapshot.json()).reason, "snapshot_binding_missing");
+    const missingAlarm = await startReport(j.storage, id, latest_observation, now);
+    assert.equal(missingAlarm.reason, "alarm_binding_missing");
+    assert.equal(reportStatus(j.storage, now), null);
     failAlarm = true;
     assert.equal((await request("POST", "?revision=" + revision)).status, 503);
     assert.equal(reportStatus(j.storage, now), null);
@@ -401,6 +412,10 @@ test("one Start yields one report despite an interrupted checkpoint and duplicat
     assert.equal(calls, 1);
     assert.equal((await request("GET")).status, 202);
     assert.equal(reportStatus(j.storage, now + 300_000).phase, "unverified");
+    for (const key of ["THREAD_JOB_PILOT", "THREAD_SNAPSHOT_INTAKE", "THREAD_REPORT_PILOT"]) {
+      await runReportAlarm({ ...j.storage, sync: async () => {} }, { ...env, [key]: "0" }, now);
+      assert.equal(reportStatus(j.storage, now).checkpoint, null);
+    }
     await assert.rejects(wakeReport({ ...j.storage, sync: async () => { throw Error("restart"); } }, now),
       /restart/);
     assert.equal(reportStatus(j.storage, now).checkpoint, id + ":evidence");
@@ -408,7 +423,7 @@ test("one Start yields one report despite an interrupted checkpoint and duplicat
     j.close();
     j = open();
     const resumed = { ...j.storage, sync: async () => {} };
-    await wakeReport(resumed, now + 1000);
+    await runReportAlarm(resumed, env, now + 1000);
     const done = await (await request("GET")).json();
     assert.equal(done.phase, "done");
     assert.deepEqual(done.result, { id: id + ":report", revision, status: "FAIL",

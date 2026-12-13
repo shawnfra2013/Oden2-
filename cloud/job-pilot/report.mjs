@@ -21,6 +21,10 @@ export async function startReport(storage, id, receipt, now = Date.now()) {
   if (existing) return existing;
   const pinned = normalizeReceipt(receipt);
   if (!validId(id) || !pinned || !isCurrent(pinned, now)) return null;
+  if (typeof storage.setAlarm !== "function" || typeof storage.sync !== "function"
+      || typeof storage.transactionSync !== "function") {
+    return { job_id: id, revision: pinned.expected_main_revision, phase: "blocked", reason: "alarm_binding_missing" };
+  }
   // The caller serializes starts and the alarm. Arm before inserting: an
   // interruption before insertion leaves at most a wake that finds no job.
   await storage.setAlarm(now + 1000);
@@ -56,4 +60,12 @@ export async function wakeReport(storage, now = Date.now()) {
     storage.sql.exec("UPDATE job SET payload = ? WHERE id = ?",
       JSON.stringify({ ...row, phase: "done", result }), slot);
   });
+}
+
+export function reportEnabled(env) {
+  return env.THREAD_JOB_PILOT === "1" && env.THREAD_SNAPSHOT_INTAKE === "1" && env.THREAD_REPORT_PILOT === "1";
+}
+
+export async function runReportAlarm(storage, env, now = Date.now()) {
+  if (reportEnabled(env)) await wakeReport(storage, now);
 }

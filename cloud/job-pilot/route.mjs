@@ -1,6 +1,7 @@
 import { matches, requestIsEmpty, tokenPattern } from "../worker/index.mjs";
 import { validId } from "./job.mjs";
 import { normalizeReceipt } from "./snapshot.mjs";
+import { reportEnabled } from "./report.mjs";
 
 const json = (status, body, headers = {}) => Response.json(body, {
   status, headers: { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", ...headers },
@@ -82,8 +83,9 @@ async function handleSnapshot(req, env, id, query) {
 
 async function handleReport(req, env, id, query) {
   const secret = env.THREAD_JOB_SECRET;
-  if (env.THREAD_JOB_PILOT !== "1" || env.THREAD_SNAPSHOT_INTAKE !== "1" || env.THREAD_REPORT_PILOT !== "1"
-      || typeof secret !== "string" || !tokenPattern.test(secret)) return block(404, "report_unavailable");
+  if (!reportEnabled(env) || typeof secret !== "string" || !tokenPattern.test(secret)) {
+    return block(404, "report_unavailable");
+  }
   const supplied = (req.headers.get("authorization") ?? "").match(/^Bearer (\S+)$/)?.[1] ?? "";
   if (!tokenPattern.test(supplied) || !(await matches(supplied, secret))) return block(401, "authentication_required");
   if (!["GET", "POST"].includes(req.method)) return block(405, "method_not_allowed", { Allow: "GET, POST" });
@@ -96,13 +98,18 @@ async function handleReport(req, env, id, query) {
   if (typeof env.THREAD_JOBS?.getByName !== "function") return block(503, "journal_binding_missing");
   const response = (row) => row?.job_id !== id ? null
     : starting && row.revision !== revision ? block(409, "report_revision_conflict")
-      : json(row.phase === "waiting" ? 202 : 200, row);
+      : json(row.phase === "waiting" ? 202 : row.phase === "blocked" ? 503 : 200, row);
   try {
     const report = env.THREAD_JOBS.getByName("report:" + id);
+    if (typeof report?.readReport !== "function" || (starting && typeof report?.startReport !== "function")) {
+      return block(503, "report_binding_missing");
+    }
     const existing = await report.readReport();
     if (existing) return response(existing) ?? block(503, "report_result_mismatch");
     if (!starting) return block(404, "report_not_found");
-    const input = await env.THREAD_JOBS.getByName("snapshot:project").snapshot("latest", "latest", null);
+    const snapshots = env.THREAD_JOBS.getByName("snapshot:project");
+    if (typeof snapshots?.snapshot !== "function") return block(503, "snapshot_binding_missing");
+    const input = await snapshots.snapshot("latest", "latest", null);
     if (!input || input.status === "UNVERIFIED" || input.latest_observation?.expected_main_revision !== revision) {
       return json(409, { status: "UNVERIFIED", reason: "matching_snapshot_unavailable", job_id: id });
     }

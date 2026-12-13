@@ -119,3 +119,13 @@ returns its existing state. The alarm builds the report in two durable stages.
 The job can be done while the report correctly says source checks failed.
 An overdue job is unverified, not silently green. The report has no model calls,
 external effects, or manual Advance route.
+
+Start and wake share the three-switch gate. Closing any switch prevents a
+queued wake from processing a report. Missing report or snapshot methods
+block Start explicitly and do not change the journal. A timing or storage
+error during a confirmed wake can still be retried by the host; no client or
+model resubmits a write on its behalf.
+
+The journal also checks that alarm scheduling, durable flush and transactions
+are available before it accepts a new report. A wake consumed while the pilot
+is off does not automatically rearm when it is reopened.
