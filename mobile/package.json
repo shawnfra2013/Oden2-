@@ -5,7 +5,7 @@
   "description": "Thread Mobile for iPhone with optional encrypted device chat",
   "scripts": {"start": "node server.js"},
   "dependencies": {
-    "redis": "4.7.1"
+    "redis": "6.4.0"
   },
   "engines": {
     "node": ">=22"
