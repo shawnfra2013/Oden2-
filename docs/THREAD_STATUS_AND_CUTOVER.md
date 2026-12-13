@@ -1,46 +1,24 @@
-# Thread implementation and remaining work
+# Thread cutover and bridge coverage
 
-December 13, 2026, UTC. This is the cutover checklist for the existing
-repositories and issue tracker, not a new backlog or a deployment record.
-Thread is the project, Threader the worker, and Odin 2 the AYN handheld.
-The intended repository names are Thread (public source) and
-Thread-Private-Bridge (private transport). Neither has been renamed.
+December 13, 2026 (UTC). [Thread](https://github.com/shawnfra2013/Thread) is the public source and [Thread-Private-Bridge](https://github.com/shawnfra2013/Thread-Private-Bridge) is the private transport. Both kept their original GitHub IDs and visibility; previous names redirect. [Naming history](THREAD_NAMING.md) explains the old labels. Threader is the worker; Odin 2 is the handheld.
 
-## Implemented and pushed
+## What passed
 
-| Work | Evidence and boundary |
+| Leg | Evidence and limits |
 | --- | --- |
-| Repeatable GitHub completion push | Private bridge PR #3 is merged. An owner-started GitHub job checked the pinned source revision and sent one matched bot event. This does not get its result from the Cloudflare Worker. |
-| Native run identity + completion push | Public draft [#224](https://github.com/shawnfra2013/Oden2-/pull/224) and private bridge test PR #2 contain the verifier and paired GitHub Actions proof. The live proof accepted a GitHub-issued identity, rejected wrong scope and replay, and matched one private wake. No PEM was used. Cross-process Cloudflare replay protection is not deployed. |
-| Naming and history | [#225](https://github.com/shawnfra2013/Oden2-/pull/225) is source-tested on its recorded draft head. Commands, service identifiers, prior evidence, and existing working links remain intact. No app label or repo setting changed. |
-| Compatibility work | Private bridge draft #4 prepares three workflows for either naming pair. This source slice updates the updater's CI identity check, event receipts, mobile status name resolution and links, and the manual source release gate. Public snapshot and terminal calls and the diagnostic command route now address the same repo by ID. The same draft now accepts either approved SSH bridge name and pins encrypted mobile mail to the private repository ID. Private bridge draft #4 also fixes retry of an existing feedback request without an extra write. These are compatibility drafts, not installed changes. |
-| Earlier cloud and desktop work | [#221](https://github.com/shawnfra2013/Oden2-/pull/221) holds separate cloud staging evidence; [#179](https://github.com/shawnfra2013/Oden2-/pull/179) is the Samsung read-first register. Device acceptance is separate and is not part of this GitHub-only rename. |
+| Source and private compatibility | Source [docs #225](https://github.com/shawnfra2013/Thread/pull/225) and [runtime #226](https://github.com/shawnfra2013/Thread/pull/226) merged. Exact source `c5350a324c090407af55d68ae217a8a8e46a8484` passed project, browser and CodeQL. Private bridge [#4](https://github.com/shawnfra2013/Thread-Private-Bridge/pull/4) merged and exact private validation passed at `c0cf5dde1f9fbd51f4d18b649b3356c56cd1a6d5`. No device request is automatically sent by a merge. |
+| Dev → GitHub → Threader | [Post-rename GitHub run](https://github.com/shawnfra2013/Thread-Private-Bridge/actions/runs/49134793502) ran once on the renamed bridge and checked the exact selected source revision. It did not run code from the checked source PR. |
+| Threader → private receipt → Dev | The same run wrote one verified bot receipt. The incoming event reached Dev roughly two seconds later and the run, comment ID, source revision and PASS matched. This is a push, not a scheduled status poll. |
+| Native job identity and replay | The [separate post-rename test](https://github.com/shawnfra2013/Thread-Private-Bridge/actions/runs/49134944321) accepted one GitHub-issued short-lived identity, rejected a wrong scope and a replay, and produced a matched private wake. The replay guard here is the isolated test runner, not a production Cloudflare database. |
+| Feedback repeat behavior | Private workflow fixtures verify that an identical saved request reads back without another write, and changed or missing requests are blocked on rerun. No real device feedback was sent. |
 
-## Remaining, in order
+## What remains
 
-1. **Review the compatibility patches and finish the remaining bindings.**
-   Confirm the exact source and bridge draft heads and CI. Review and exercise the migrated mailbox and encrypted-chat handlers. Inspect
-   the remaining rollout script, the optional Cloudflare notice endpoint, and active
-   watches for exact old slug bindings. Confirm the feedback retry fix on the
-   final workflow revision; no resubmission is allowed.
-2. **Prepare release safely.** Prove old and new names retain the intended
-   numeric repo IDs and public/private visibility. Test old-name and proposed
-   new-name fixtures and reject lookalike repos with different IDs. Review the
-   change and enumerate pending GitHub receiver and automation adjustments before
-   authorizing a cutover. Device-origin changes are a separate rollout. Do not create replacement repos at the old slugs.
-3. **Cut over on GitHub with explicit approval.** Apply reviewed compatibility code
-   first. Rename the two existing repos, rebind GitHub watches, then verify
-   the new canonical names and IDs, visibility, old redirects, exact-commit CI
-   and a new matched Threader push. Stop or roll back on a broken binding;
-   do not silently substitute a status check for a wake.
-4. **Only if separately requested, verify a named target after an authorized install.** Samsung:
-   launcher/recovery and exact source revision. Odin 2 handheld: git origin,
-   supervised mailbox and one matched device ping. iPhone: status links and
-   signed-in/mobile acceptance. No shared rollout or history is inferred.
-5. **Keep optional expansion separate.** One bounded Cloudflare identity and
-   durable replay test with no PEM, then connect the Cloudflare job to the
-   push receiver if approved. A supervised coding trial and iPhone status
-   integration remain follow-ups, not conditions disguised as a PASS.
+- **Live GitHub state is available on request, not a shared live workspace.** The repository's review watch was rebound to the new name; its next qualifying review event still needs its own delivery evidence. Passing the private wake is not proof of that public review watch.
+- **Cloudflare is not a live leg of this route.** The supervised job pilot's route, previews, and job/notice switches were off when checked. Earlier staging evidence remains historical. To prove this leg, accept one approved signed job, observe a terminal receipt, then match its real completion wake to the same job. Verify duplicate, lost reply and unavailable receiver behavior without redoing work.
+- **Planner → builder → verifier is not yet integrated end to end.** Reuse [issue #190](https://github.com/shawnfra2013/Thread/issues/190). First prove one intentionally small job: Dev owns the run, a planner produces an approved manifest (task, exact base, paths, stop conditions), a builder proposes one patch on a review branch, and an independent verifier checks the exact head. Use a common job ID and durable receipts; also prove that duplicate delivery cannot start a second build and a blocked worker leaves a visible status. Workers report evidence; they do not silently change scope or approve their own code.
+- **Device and phone acceptance are explicitly separate.** Odin 2, Samsung, and iPhone were not checked for this GitHub cutover. A future install needs a separately scoped, matching receipt on the intended target. Do not probe a device because a GitHub-only job is ready.
 
-Operational ownership and stop rules: [working guide](WORK_WITH_ODIN.md),
-[release gates](RELEASE_GATES.md), and [GitHub orchestration issue #190](https://github.com/shawnfra2013/Oden2-/issues/190).
+## Visibility
+
+The current GitHub workflow reads public source metadata and writes only its private receipt. A public legacy telemetry branch still exists; do not assume all historical device metadata was private. Before any change to visibility, inventory the existing readers, public references, and checks that would need scoped access. This cutover changed neither repository's visibility.
