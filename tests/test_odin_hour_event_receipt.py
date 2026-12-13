@@ -13,11 +13,11 @@ class OdinHourEventReceiptTests(unittest.TestCase):
         self.now = datetime(2026, 11, 23, 9, 15, tzinfo=UTC)
         self.event = {
             "action": "synchronize", "number": 119,
-            "repository": {"full_name": "shawnfra2013/Oden2-"},
+            "repository": {"full_name": "shawnfra2013/Oden2-", "id": receipt.REPO_ID},
             "pull_request": {
                 "number": 119, "title": "[ODIN-HOUR] Test new commit",
                 "body": "CONFIDENTIAL USER CONTENT SHOULD NOT BE COPIED",
-                "head": {"sha": "a" * 40, "repo": {"full_name": "shawnfra2013/Oden2-"}},
+                "head": {"sha": "a" * 40, "repo": {"full_name": "shawnfra2013/Oden2-", "id": receipt.REPO_ID}},
                 "base": {"sha": "b" * 40},
             },
             "before": "c" * 40, "after": "a" * 40,
@@ -59,6 +59,22 @@ class OdinHourEventReceiptTests(unittest.TestCase):
             self.capture()
         self.event["pull_request"]["head"]["repo"]["full_name"] = receipt.REPO
         self.event["repository"]["full_name"] = "someone/other"
+        with self.assertRaises(ValueError):
+            self.capture()
+
+    def test_exact_same_repo_works_after_rename(self):
+        new = "shawnfra2013/thread"
+        self.event["repository"]["full_name"] = new
+        self.event["pull_request"]["head"]["repo"]["full_name"] = new
+        result = self.capture()
+        self.assertEqual(result["repository"], new)
+        self.assertIn(new + "/actions/runs/", result["evidence_url"])
+        self.event["pull_request"]["head"]["repo"]["id"] = receipt.REPO_ID + 1
+        with self.assertRaises(ValueError):
+            self.capture()
+
+    def test_same_name_with_wrong_repository_id_is_rejected(self):
+        self.event["repository"]["id"] = receipt.REPO_ID + 1
         with self.assertRaises(ValueError):
             self.capture()
 

@@ -21,7 +21,7 @@ before=$(pid_of_service)
 active=$(readlink -e "/proc/${before:?service down}/cwd")
 old=$(git -C "$active" rev-parse HEAD)
 case "$(git -C "$active" remote get-url origin)" in
-  https://github.com/shawnfra2013/Oden2-.git|git@github.com:shawnfra2013/Oden2-.git) ;;
+  https://github.com/shawnfra2013/Oden2-.git|git@github.com:shawnfra2013/Oden2-.git|https://github.com/shawnfra2013/thread.git|git@github.com:shawnfra2013/thread.git) ;;
   *) echo 'Unexpected active source repository.' >&2; exit 1 ;;
 esac
 [[ "$active" == "$HOME/"* && "$active" != "$HOME/odin-workspace" ]] ||

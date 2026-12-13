@@ -37,6 +37,8 @@ REQUEST_KEYS = {"version", "id", "action", "created_at", "expires_at"}
 ORIGINS = {
     "git@github.com:shawnfra2013/Oden2-.git",
     "https://github.com/shawnfra2013/Oden2-.git",
+    "https://github.com/shawnfra2013/thread.git",
+    "git@github.com:shawnfra2013/thread.git",
 }
 POLL_SECONDS = 60
 PRIVATE_ORIGIN = "git@github.com:shawnfra2013/Odin-private-bridge.git"

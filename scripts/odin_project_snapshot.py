@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from urllib.request import Request, urlopen
 
-API = "https://api.github.com/repos/shawnfra2013/Oden2-"
+API = "https://api.github.com/repositories/1414399089"
 SHA = re.compile(r"^[0-9a-f]{40}$")
 ISSUE_URL = "https://github.com/shawnfra2013/Oden2-/issues"
 
