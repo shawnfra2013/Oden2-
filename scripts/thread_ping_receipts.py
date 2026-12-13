@@ -75,6 +75,17 @@ def observe(db, ping_id, kind, observed_at, evidence):
     if (not _match(ping_id, r"[a-f0-9]{32}") or not isinstance(kind, str)
             or kind not in OBSERVATIONS or not _match(evidence, r"[a-f0-9]{32,64}")):
         raise ValueError("Invalid observation")
+    # A matching committed receipt can be acknowledged without taking a
+    # writer lock. The transaction below still resolves races on a cache miss.
+    committed = db.execute(
+        "SELECT e.at,e.evidence,p.created FROM thread_ping_event e "
+        "JOIN thread_ping p ON p.id=e.id WHERE e.id=? AND e.kind=?",
+        (ping_id, kind)).fetchone()
+    if committed is not None:
+        at, seen, created = committed
+        if now < created or seen != evidence:
+            raise ValueError("Conflicting or premature evidence")
+        return {"ping_id": ping_id, "kind": kind, "recorded_at": at, "evidence": seen}
     db.execute("BEGIN IMMEDIATE")
     try:
         item = db.execute("SELECT created FROM thread_ping WHERE id=?", (ping_id,)).fetchone()
@@ -131,3 +142,39 @@ def check_deadline(db, ping_id, observed_at):
         db.rollback()
         raise
     return incident
+
+
+def handoff_gate(db, ping_id, observed_at):
+    """Verify a particular notification from already committed evidence.
+
+    A delivery verdict is not a job result. Only the authenticated/reconciled
+    caller can use a verdict to label this notification; FYI never needs action.
+    """
+    now = _time(observed_at)
+    if not _match(ping_id, r"[a-f0-9]{32}"):
+        raise ValueError("Invalid ping")
+    rows = db.execute(
+        "SELECT p.created,p.deadline,p.action_due,e.kind,e.at FROM thread_ping p "
+        "LEFT JOIN thread_ping_event e ON e.id=p.id WHERE p.id=?",
+        (ping_id,)).fetchall()
+    if not rows:
+        return {"delivery": "UNVERIFIED", "action": "UNVERIFIED", "incident": None}
+    created, deadline, needs_action, _, _ = rows[0]
+    if now < created:
+        raise ValueError("Observation predates the wait")
+    events = {kind: at for _, _, _, kind, at in rows if kind and at <= now}
+    incident = next((kind for kind in ("not_sent", "missing_delivery", "missing_action")
+                     if kind in events), None)
+
+    def verdict(kind):
+        if kind in events:
+            return "PASS" if events[kind] <= deadline else "LATE"
+        return "OVERDUE" if now >= deadline else "PENDING"
+
+    skipped = "skipped" in events
+    return {
+        "delivery": "SKIPPED" if skipped else verdict("delivered"),
+        "action": "NOT_REQUIRED" if not needs_action else
+                  "SKIPPED" if skipped else verdict("acted"),
+        "incident": incident,
+    }
