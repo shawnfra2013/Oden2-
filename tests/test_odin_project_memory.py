@@ -56,6 +56,21 @@ class LocalMemoryTests(unittest.TestCase):
             out.write("\nA newcandidate is reported separately from old proof.\n")
         self.assertTrue(self.query("newcandidate")["results"])
 
+    def test_reviewed_memory_edit_and_rollback_do_not_return_stale_facts(self):
+        doc = self.root / "docs/HANDOFF.md"
+        prior = "# Handoff\n\nThe synthetic deployment marker is oldmarker.\n"
+        updated = prior.replace("oldmarker", "newmarker")
+        doc.write_text(prior, encoding="utf-8")
+        self.assertTrue(self.query("oldmarker")["results"])
+        doc.write_text(updated, encoding="utf-8")
+        self.assertFalse(self.query("oldmarker")["results"])
+        result = self.query("newmarker")["results"][0]
+        self.assertEqual(result["path"], "docs/HANDOFF.md")
+        self.assertIn("newmarker", result["excerpt"])
+        doc.write_text(prior, encoding="utf-8")
+        self.assertFalse(self.query("newmarker")["results"])
+        self.assertTrue(self.query("oldmarker")["results"])
+
     def test_tampered_cache_rows_are_not_served_as_project_memory(self):
         self.query("bridge")
         with contextlib.closing(sqlite3.connect(self.db)) as conn:

@@ -2,6 +2,12 @@ name: Odin Project Snapshot
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: ["main"]
+    paths:
+      - ".github/workflows/odin-project-snapshot.yml"
+      - "scripts/odin_project_snapshot.py"
+      - "tests/test_odin_project_snapshot.py"
   schedule:
     - cron: "17 12 * * *"
 
@@ -12,10 +18,14 @@ permissions:
 
 jobs:
   public-project-snapshot:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -30,9 +40,12 @@ jobs:
         run: python -B scripts/odin_project_snapshot.py --output-dir "$RUNNER_TEMP/odin-snapshot"
         env:
           GITHUB_TOKEN: ${{ github.token }}
+      - name: Require machine-readable snapshot evidence
+        run: test -s "$RUNNER_TEMP/odin-snapshot/evidence-v1.json"
       - name: Publish dated public status artifact
         uses: actions/upload-artifact@v4
         with:
-          name: odin-project-snapshot
+          name: ${{ github.event_name == 'pull_request' && 'odin-project-snapshot-draft' || 'odin-project-snapshot' }}
           path: ${{ runner.temp }}/odin-snapshot/
+          if-no-files-found: error
           retention-days: 14
