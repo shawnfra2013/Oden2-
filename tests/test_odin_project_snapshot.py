@@ -60,11 +60,15 @@ class SnapshotTests(unittest.TestCase):
             for rel in check_active_docs.REQUIRED:
                 p = root / rel
                 p.parent.mkdir(parents=True, exist_ok=True)
-                p.write_text("Odin Local Workstation\n", encoding="utf-8")
+                p.write_text("Thread Local Workstation\n", encoding="utf-8")
             archive = root / "docs/archive/older.md"
             archive.parent.mkdir(parents=True, exist_ok=True)
             archive.write_text("historical Vercel endpoint", encoding="utf-8")
             self.assertEqual(check_active_docs.check(root), [])
+            runtime = root / "docs/ODIN_RUNTIME.md"
+            runtime.write_text("Odin Local Workstation\n", encoding="utf-8")
+            self.assertIn("Canonical runtime is missing the local workstation identity", check_active_docs.check(root))
+            runtime.write_text("Thread Local Workstation\n", encoding="utf-8")
             (root / "README.md").write_text("Use Vercel now", encoding="utf-8")
             self.assertTrue(any("retired host" in x for x in check_active_docs.check(root)))
             (root / "README.md").write_text("Open Stage 5", encoding="utf-8")
