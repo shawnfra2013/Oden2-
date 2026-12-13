@@ -1,4 +1,6 @@
-# Odin Control for iPhone
+# Thread Control Center for iPhone
+
+This is the optional handheld dashboard in the repository, not the separately hosted Thread Mobile app. See the [Thread identity map](../docs/PROJECT_IDENTITY.md).
 
 The source of truth for supported transports is [current Odin runtime](../docs/ODIN_RUNTIME.md). To replace an old saved URL or Home Screen shortcut, follow [iPhone shortcut cutover](../docs/SHORTCUT_CUTOVER.md). The public dashboard status is **not** a private-device heartbeat. The iPhone over-cellular test remains open in [issue #69](https://github.com/shawnfra2013/Oden2-/issues/69); verify the private network and HTTPS route before considering a Home Screen shortcut complete.
 

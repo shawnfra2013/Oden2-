@@ -1,8 +1,8 @@
-# Odin 2 — CURRENT runtime truth
+# Thread — current runtime truth
 
 **Authority:** This document describes the supported architecture as of November 23, 2026. Verify actual reachability from a new receipt before claiming an installed or running device is current. [Earlier observations are archived](archive/README.md). The repository and CI are separate from the physical handheld.
 
-## What Odin uses
+## What Thread uses
 
 | Purpose | Supported path | Verification boundary |
 | --- | --- | --- |
@@ -15,7 +15,7 @@
 | Code updates | Existing CI-gated opt-in updater and Git sync | Git SHA installed + service reload evidence; no implied restart |
 | Optional iPhone control | Standalone `mobile/` Node viewer on `127.0.0.1:8780` behind an approved private HTTPS origin | Installed app release, secure browser access, and real cellular test |
 
-The internal directory `stage5/`, service `odin-stage5`, environment keys prefixed `ODIN_STAGE5_`, and mailbox action `stage5_health` remain **compatibility identifiers**. They refer to the **Odin Local Workstation**, *not* an unfinished development stage. Do not rename them without a tested device migration.
+The internal directory `stage5/`, service `odin-stage5`, environment keys prefixed `ODIN_STAGE5_`, and mailbox action `stage5_health` remain **compatibility identifiers**. They refer to **Thread Workstation**, formerly **Odin Local Workstation**, *not* an unfinished development stage. Do not rename them without a tested device migration.
 
 New sessions start at [Working with Odin](WORK_WITH_ODIN.md), which includes the communication/receipt quickstart. The agreed security and change process remains [ODIN_WORKFLOW.md](../ODIN_WORKFLOW.md). Tracked and device-generated services plus default port numbers are inventoried in the [service registry](SERVICE_REGISTRY.md); it is source metadata, not proof a process is running.
 

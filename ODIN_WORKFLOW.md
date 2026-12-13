@@ -1,8 +1,9 @@
-# Odin 2 — canonical working agreement
+# Thread — canonical working agreement
 
 **Status:** Current operating policy; this file controls how the repository is reviewed. It is not an authorization to make unreviewed device changes. GitHub CI validates this document and the machine-readable service registry without calling an AI model.
 
 ## What is used
+- [Project identity and compatibility](docs/PROJECT_IDENTITY.md) distinguishes Thread from the AYN Odin 2 hardware, Dev, and model providers.
 - GitHub `shawnfra2013/Oden2-` main is the reviewed source of code, not evidence of installation on Odin.
 - The **private GitHub mailbox** is the asynchronous request/response path for bounded diagnostic actions. Match request IDs and timestamps. Never confuse inbox branches with chat inboxes or live device access.
 - The **offline source receipt queue** is written only under `~/odin-workspace/state/codespace-receipts/` on the handheld. The existing private mailbox uploader forwards validated source-only results when connected; it does not execute scripts from receipt content or make a cloud shell live.
