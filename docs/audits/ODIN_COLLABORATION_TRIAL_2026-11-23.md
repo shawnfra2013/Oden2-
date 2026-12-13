@@ -1,5 +1,8 @@
 # Odin live collaboration reliability trial — 2026-11-23
 
+> Historical record: names, commands, and links reflect the date of the evidence. See [Thread naming history](../THREAD_NAMING.md) for current terminology.
+
+
 This is the sanitized, durable evidence ledger for the supervised ChatGPT ↔ GitHub ↔ Odin trials. GitHub Issues remain the authoritative task backlog. Private message bodies, credentials, model chats, and device addresses are intentionally not copied into the public project.
 
 ## Operating constraints

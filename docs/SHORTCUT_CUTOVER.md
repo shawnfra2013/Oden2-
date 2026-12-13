@@ -1,10 +1,10 @@
-# Odin iPhone shortcut cutover — current instructions
+# Thread iPhone shortcut cutover — current instructions
 
-The supported architecture is described in [Odin runtime](ODIN_RUNTIME.md). **The app's current accessible HTTPS viewer address has not yet been verified.** Do not insert a guessed hostname, redirect a private token, or claim the old Home Screen icon has updated.
+The supported architecture is described in [Thread runtime](ODIN_RUNTIME.md). **The app's current accessible HTTPS viewer address has not yet been verified.** Do not insert a guessed hostname, redirect a private token, or claim the old Home Screen icon has updated.
 
 ## Two different destinations
 
-- **Working private device diagnostics:** [GitHub private mailbox workflow](https://github.com/shawnfra2013/Odin-private-bridge/actions/workflows/odin-private-mailbox.yml). This opens with GitHub authentication. It can request and display matched Odin receipts but is **not** the full Odin iPhone dashboard.
+- **Working private device diagnostics:** [GitHub private mailbox workflow](https://github.com/shawnfra2013/Odin-private-bridge/actions/workflows/odin-private-mailbox.yml). This opens with GitHub authentication. It can request and display matched Thread receipts but is **not** the full Thread iPhone dashboard.
 - **Full iPhone viewer:** the separate `mobile/` app, served from an operator-approved HTTPS origin once the private route is configured and tested. The site uses its own browser approval and encrypted chat pairing.
 
 ## Replace persistent old links only after a verified new origin

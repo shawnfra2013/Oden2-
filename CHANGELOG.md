@@ -1,5 +1,8 @@
 # Current changes
 
+> Historical record: names, commands, and links reflect the date of the evidence. See [Thread naming history](docs/THREAD_NAMING.md) for current terminology.
+
+
 For historical changes, see [the archived changelog](docs/archive/CHANGELOG_before_2026-11-22.md). Historical records are not current deployment instructions.
 
 ## November 23, 2026 — protected `ai` portal and verified mailbox auditor repair

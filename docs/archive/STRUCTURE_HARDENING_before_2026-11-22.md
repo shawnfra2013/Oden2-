@@ -1,5 +1,8 @@
 # Odin structure hardening · November 20, 2026
 
+> Historical record: names, commands, and links reflect the date of the evidence. See [Thread naming history](../THREAD_NAMING.md) for current terminology.
+
+
 This is a historical verification record. The [runtime guide](ODIN_RUNTIME.md) lists the current transport and cutover checks.
 
 ## Operating record

@@ -1,6 +1,6 @@
-# Odin native Android integration — capabilities and permission gates
+# Thread on the Odin 2 handheld: native Android integration — capabilities and permission gates
 
-**Goal:** Make Odin on the AYN Odin M2 (Android 10) deeply integrated with legitimate device interfaces, without rooting, altering `/system`, opening unauthenticated network ports, or assuming access that has not been proven.
+**Goal:** Make Thread on the AYN Odin M2 (Android 10) deeply integrated with legitimate device interfaces, without rooting, altering `/system`, opening unauthenticated network ports, or assuming access that has not been proven.
 
 **Issue:** [#92](https://github.com/shawnfra2013/Oden2-/issues/92). **Status:** Discovery in progress. No Android settings, apps, privileges, or button mappings have been changed by this PR. GitHub CI tests only the source.
 
@@ -41,7 +41,7 @@ Do not paste raw private Android configuration, ADB identifiers, key events, Wi-
 ## Definition of progress
 
 1. **Source inventory:** deterministic discovery logic and unit tests pass in GitHub.
-2. **Device capability matrix:** operator runs read-only discovery on Odin; log available, missing and unknown hooks.
+2. **Device capability matrix:** operator runs read-only discovery on Odin 2; log available, missing and unknown hooks.
 3. **Termux:API live tests:** with explicit approval, test one harmless read (such as battery level), then one reversible action and confirm receipt/rollback.
 4. **Companion prototype:** build native Android app with permission UI, secure local IPC, and one harmless bounded device action; review security before installation.
 5. **Buttons, lifecycle and elevated hooks:** separate acceptance for each supported API, input device, Accessibility or ADB/Shizuku action.

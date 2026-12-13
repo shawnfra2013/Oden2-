@@ -1,6 +1,6 @@
-# Odin coding critic and supervised adapter training
+# Thread coding critic and supervised adapter training
 
-**Goal:** Make the complete Odin coder improve through evidence-backed iterations, without treating model-generated code, AI self-grades, or loss reduction as proof of correctness.
+**Goal:** Make the complete Thread coder improve through evidence-backed iterations, without treating model-generated code, AI self-grades, or loss reduction as proof of correctness.
 
 ## What already exists
 
@@ -46,7 +46,7 @@ The full immutable `critique.json` stays in the old proposal invocation for audi
 4. For training, create a **separate, human-approved and privacy-reviewed** question/answer dataset with accepted corrected source. Keep model-generated unverified examples, live secrets, chat history and unreviewed proposals out. The training script requires `approved:true` for each example. Keep unseen holdout problems distinct from training examples and prior disclosed practice prompts.
 5. Train a **new candidate** adapter only after verifying model type, disk/RAM limits, offline training dependencies and local compute budget. Never write into the currently running model's directory. Save baseline and candidate evaluation on heldout examples plus real functional coding-task test results.
 6. Promote the adapter only after an explicit review finds better or equal **heldout functional pass rate**, no security regression, acceptable latency/memory and reproducible checks on a heldout set. The current `train_adapter.py` records heldout answer loss but **does not run a full functional coding benchmark**, so adapter promotion is **BLOCKED** until that benchmark exists and passes.
-7. Preserve the previous adapter as a rollback target; deployment/restart on the physical Odin remains operator-approved and separate from a reviewed source PR.
+7. Preserve the previous adapter as a rollback target; deployment/restart on the physical Odin 2 remains operator-approved and separate from a reviewed source PR.
 
 **Training is not ordinary Git memory retrieval:** retrieval improves context without modifying weights; adapter training changes candidate weights but is not automatically better. The observed local model server is an OpenAI-compatible loopback endpoint and does not, by itself, prove compatible Qwen2 base weights or an available training accelerator.
 
@@ -68,6 +68,6 @@ The source-only `scripts/odin_progress_dashboard.py` CLI can show a supervised t
 | Training data approved | Reviewed example provenance and heldout separation | DATASET REVIEW |
 | Candidate trained | Candidate adapter files plus finite loss report | TRAINED CANDIDATE, NOT BETTER |
 | Better coder | Unseen functional coding benchmark, security/latency regression and independent evaluation | PROMOTION ELIGIBLE |
-| Odin installed | Explicit operator update and real device acceptance | DEVICE VERIFIED |
+| Thread installed | Explicit operator update and real device acceptance | DEVICE VERIFIED |
 
 Track open corrections under [#98 task quality](https://github.com/shawnfra2013/Oden2-/issues/98), [#100 failure triage](https://github.com/shawnfra2013/Oden2-/issues/100), and [#99 supervised collaboration](https://github.com/shawnfra2013/Oden2-/issues/99). Keep raw private data off public Git.

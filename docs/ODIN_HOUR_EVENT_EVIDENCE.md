@@ -17,13 +17,13 @@ The first post-merge `synchronize` event on draft PR #119 (head `b15f9cfad3269a8
 1. Create a single harmless `[ODIN-HOUR]` pull request on a reviewed branch. Wait for an `ODIN-HOUR immutable PR event evidence` Actions run with the matching PR number, event action and original 40-character head SHA.
 2. Check normal repository source CI separately (Odin Checks, browser acceptance and CodeQL) **against the reviewed head**. The event-capture job does not replace any of them.
 3. Confirm that a real GitHub event produced a matching ChatGPT Work run and at most one technical review for the commit, if supported by the connected Work event trigger.
-4. Send only relevant, approved review feedback through the existing private Odin mailbox. A stored acknowledgment is **not** a coding-agent tool read or source change. Verify each stage independently.
+4. Send only relevant, approved review feedback through the existing private Thread mailbox. A stored acknowledgment is **not** a coding-agent tool read or source change. Verify each stage independently.
 5. Escalate failures and stale head movements to [issue #99](https://github.com/shawnfra2013/Oden2-/issues/99), with the Actions run URL and actual PR SHA. Do not silently retry indefinitely.
 
 ## Event budget
 
-The 30 Work event runs per hour figure is an upper bound, **not a throughput target**. Plan approximately **4–8 meaningful Work reviews** in a one-hour session: on new in-scope PR work, actual CI failure, actionable human review, or end-of-hour conclusion. Repeated comments/pings on the same commit are deduplicated. Source lint, unit tests, replay checks, and queue health should use local Odin or GitHub Actions without unnecessary Work activations.
+The 30 Work event runs per hour figure is an upper bound, **not a throughput target**. Plan approximately **4–8 meaningful Work reviews** in a one-hour session: on new in-scope PR work, actual CI failure, actionable human review, or end-of-hour conclusion. Repeated comments/pings on the same commit are deduplicated. Source lint, unit tests, replay checks, and queue health should use local Thread or GitHub Actions without unnecessary Work activations.
 
 An Actions artifact is not an automatically updating Git memory file. Meaningful sanitized conclusions should be linked into the dated project memory and issue #99 through reviewed documentation or issue comments. Private raw receipts and model chats stay out of public artifacts.
 
-**Deployment scope:** This workflow is entirely GitHub-side. It does not require a physical Odin update, enable unlimited remote commands, or call a model. No evidence of an installed local coding agent is inferred from its success.
+**Deployment scope:** This workflow is entirely GitHub-side. It does not require a physical Odin 2 update, enable unlimited remote commands, or call a model. No evidence of an installed local coding agent is inferred from its success.

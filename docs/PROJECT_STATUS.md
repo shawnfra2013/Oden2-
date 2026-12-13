@@ -1,4 +1,4 @@
-# Odin status — evidence, not assumptions
+# Thread status — evidence, not assumptions
 
 **This is a guide to obtaining a status snapshot, not a live value.** The dated, automatically generated snapshot is available as an artifact from the [Odin Project Snapshot workflow](https://github.com/shawnfra2013/Oden2-/actions/workflows/odin-project-snapshot.yml) once that workflow has run.
 

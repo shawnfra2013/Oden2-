@@ -1,5 +1,8 @@
 # Odin verified collaboration memory — 2026-11-23
 
+> Historical record: names, commands, and links reflect the date of the evidence. See [Thread naming history](../THREAD_NAMING.md) for current terminology.
+
+
 **Type:** Source-backed project handoff. **Verification status:** Public GitHub evidence plus explicitly identified operator-provided device observations. This file is **not** an automatically ingested model-memory database, a running-device heartbeat, or permission for a new task. GitHub issues and pull requests remain authoritative; this is a concise checkpoint with provenance.
 
 ## Durable storage boundaries

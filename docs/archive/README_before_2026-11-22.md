@@ -1,5 +1,8 @@
 # Oden2-
 
+> Historical record: names, commands, and links reflect the date of the evidence. See [Thread naming history](../THREAD_NAMING.md) for current terminology.
+
+
 Start with the [current Odin runtime and cutover guide](docs/ODIN_RUNTIME.md). The dated checkpoints below record earlier configurations.
 
 The [iPhone setup guide](mobile/README.md) covers remembered browser access, password recovery, and the cellular Home Screen test. A passing repository check verifies the published code; check the handset separately after each rollout.

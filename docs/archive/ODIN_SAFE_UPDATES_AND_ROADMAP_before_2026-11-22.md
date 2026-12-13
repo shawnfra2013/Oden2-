@@ -1,5 +1,8 @@
 # Odin 2 — Safe self-update and useful device tasks
 
+> Historical record: names, commands, and links reflect the date of the evidence. See [Thread naming history](../THREAD_NAMING.md) for current terminology.
+
+
 See the [current runtime guide](ODIN_RUNTIME.md) for supported hosts and post-update checks.
 
 For verified browser and device receipts, supported transports, repair status and release acceptance, see [the November 20 hardening record](STRUCTURE_HARDENING.md).

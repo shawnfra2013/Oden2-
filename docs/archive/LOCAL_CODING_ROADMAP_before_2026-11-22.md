@@ -1,5 +1,8 @@
 # Local coding roadmap
 
+> Historical record: names, commands, and links reflect the date of the evidence. See [Thread naming history](../THREAD_NAMING.md) for current terminology.
+
+
 The owner observed an offline reply on the handheld. The [installer receipt](https://github.com/shawnfra2013/Odin-private-bridge/blob/odin-bridge-outbox/bridge/responses/3020503f4deb26f6fbf26e75d68efd47.json) records a successful coding check. The list below is a backlog. No service consumes it or starts the next item.
 
 ## This release

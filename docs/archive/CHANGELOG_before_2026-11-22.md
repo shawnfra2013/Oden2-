@@ -1,5 +1,8 @@
 ## November 22 · Odin runtime and iPhone viewer cleanup
 
+> Historical record: names, commands, and links reflect the date of the evidence. See [Thread naming history](../THREAD_NAMING.md) for current terminology.
+
+
 - Try the approved browser session on open and offer password unlock when an encrypted access vault exists. Manual token entry is available under the alternate access control.
 - Check active launch paths for retired hosting references and start the dashboard at the documented default loopback port in CI. Test encrypted chat separately in Chromium.
 

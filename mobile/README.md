@@ -1,6 +1,6 @@
-# Odin Control for iPhone
+# Thread Control for iPhone
 
-The source of truth for supported transports is [current Odin runtime](../docs/ODIN_RUNTIME.md). To replace an old saved URL or Home Screen shortcut, follow [iPhone shortcut cutover](../docs/SHORTCUT_CUTOVER.md). The public dashboard status is **not** a private-device heartbeat. The iPhone over-cellular test remains open in [issue #69](https://github.com/shawnfra2013/Oden2-/issues/69); verify the private network and HTTPS route before considering a Home Screen shortcut complete.
+The source of truth for supported transports is [current Thread runtime](../docs/ODIN_RUNTIME.md). To replace an old saved URL or Home Screen shortcut, follow [iPhone shortcut cutover](../docs/SHORTCUT_CUTOVER.md). The public dashboard status is **not** a private-device heartbeat. The iPhone over-cellular test remains open in [issue #69](https://github.com/shawnfra2013/Oden2-/issues/69); verify the private network and HTTPS route before considering a Home Screen shortcut complete.
 
 The dashboard shows sanitized GitHub status and keeps optional device chat and
 online chat in separate routes. For device checks without setting up a dashboard,
@@ -27,7 +27,7 @@ from the old dashboard.
 | Feature | Host configuration |
 | --- | --- |
 | Private access | `ODIN_CONTROL_ORIGIN`, plus `ODIN_TRUSTED_BROWSER_ID` or `ODIN_CONTROL_ACCESS_TOKEN` |
-| Encrypted on-device model chat | `ODIN_PRIVATE_MAILBOX_TOKEN`, and the [Odin model and key setup](../docs/OFFLINE_CHAT.md) |
+| Encrypted on-device model chat | `ODIN_PRIVATE_MAILBOX_TOKEN`, and the [Thread model and key setup](../docs/OFFLINE_CHAT.md) |
 | Optional public diagnostic mailbox submission | `ODIN_GITHUB_TOKEN`, and an explicitly enrolled public diagnostic service |
 | Optional paid online chat | `OPENAI_API_KEY`, `ODIN_OPENAI_MODEL`, positive `ODIN_CLOUD_CHAT_DAILY_LIMIT`, and a durable TLS Redis ledger configured as `ODIN_CHAT_REDIS_URL` |
 
@@ -35,5 +35,5 @@ from the old dashboard.
 
 Phone refresh reads dashboard and GitHub data. Open the private workflow to
 request a new device receipt. The legacy message composer, service restart
-buttons and wake endpoint are retired. A mobile host is optional for Odin
+buttons and wake endpoint are retired. A mobile host is optional for Thread
 local chat, private GitHub checks, and normal updates.

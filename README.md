@@ -1,15 +1,17 @@
-# Odin 2 — current operating guide
+# Thread — current operating guide
 
-**Every session: [Working with Odin — 60-second quickstart](docs/WORK_WITH_ODIN.md).** For supported environment and real device/phone acceptance boundaries, consult [Current Odin runtime](docs/ODIN_RUNTIME.md). Operational policy remains [ODIN_WORKFLOW.md](ODIN_WORKFLOW.md); a dated checkpoint is not current runtime proof.
+**Thread** is the project. **Odin 2** is the handheld. See the [naming and repository cutover guide](docs/THREAD_NAMING.md).
 
-Odin's local browser is the **Odin Local Workstation** (historical implementation path `stage5/`). The working communication path is the **private GitHub mailbox**; the optional iPhone viewer needs its own approved HTTPS origin and has not yet passed the cellular acceptance test.
+**Every session: [Working with Thread — 60-second quickstart](docs/WORK_WITH_ODIN.md).** For supported environment and real device/phone acceptance boundaries, consult [Current Thread runtime](docs/ODIN_RUNTIME.md). Operational policy remains [ODIN_WORKFLOW.md](ODIN_WORKFLOW.md); a dated checkpoint is not current runtime proof.
+
+Thread's local browser is the **Thread Local Workstation** (historical implementation path `stage5/`). The working communication path is the **private GitHub mailbox**; the optional iPhone viewer needs its own approved HTTPS origin and has not yet passed the cellular acceptance test.
 
 | Need | Current document |
 | --- | --- |
-| Session start, roles, receipts, agentic coding and memory | [Working with Odin](docs/WORK_WITH_ODIN.md) |
-| Optional colorful Termux task and runner status | [Odin Terminal CLI](docs/ODIN_TERMINAL.md) |
+| Session start, roles, receipts, agentic coding and memory | [Working with Thread](docs/WORK_WITH_ODIN.md) |
+| Optional colorful Termux task and runner status | [Thread Terminal CLI](docs/ODIN_TERMINAL.md) |
 | What is actually in use | [Runtime](docs/ODIN_RUNTIME.md) |
-| Working agreement read by GitHub and Odin | [Odin Workflow](ODIN_WORKFLOW.md) |
+| Working agreement read by GitHub and Thread | [Thread Workflow](ODIN_WORKFLOW.md) |
 | Services and listener defaults | [Service registry](docs/SERVICE_REGISTRY.md) |
 | Source-to-device messaging | [Private mailbox runbook](docs/ODIN_GITHUB_BRIDGE.md) |
 | Offline test receipts and private replay | [Terminal source loop](docs/CODESPACES_WORKFLOW.md) and [mailbox](docs/ODIN_GITHUB_BRIDGE.md) |

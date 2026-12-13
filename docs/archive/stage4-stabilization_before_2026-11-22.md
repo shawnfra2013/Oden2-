@@ -1,5 +1,8 @@
 # Stage 4 stabilization
 
+> Historical record: names, commands, and links reflect the date of the evidence. See [Thread naming history](../THREAD_NAMING.md) for current terminology.
+
+
 The worker and builder now bind each proposal to a task ID, worker-issued invocation ID,
 target and task text, baseline source hash, and candidate-byte hash. Proposals live at
 `state/proposals/invocations/<task-id-or-interactive>/<invocation-id>/`.
