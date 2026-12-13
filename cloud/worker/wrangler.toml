@@ -1,0 +1,11 @@
+name = "thread-workers-ai-pilot"
+main = "index.mjs"
+compatibility_date = "2026-12-13"
+workers_dev = false
+preview_urls = false
+
+[vars]
+THREAD_FREE_PILOT = "0"
+
+[ai]
+binding = "AI"

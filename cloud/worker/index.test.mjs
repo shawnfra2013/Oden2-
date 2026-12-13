@@ -1,0 +1,72 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import worker from "./index.mjs";
+
+const key = "fixture-" + "x".repeat(40);
+const makeRequest = (path, options = {}) => new Request("https://thread.example" + path, {
+  method: "POST", headers: { Authorization: "Bearer " + key }, ...options,
+});
+
+function fixture(reply = { response: "THREAD_OK" }) {
+  const calls = [];
+  const env = {
+    THREAD_FREE_PILOT: "1", THREAD_PROBE_SECRET: key,
+    AI: { async run(...args) { calls.push(args); return reply; } },
+  };
+  return { calls, env };
+}
+
+test("the probe is dark without explicit opt-in and a valid credential", async () => {
+  const { calls, env } = fixture();
+  for (const settings of [{ ...env, THREAD_FREE_PILOT: "0" }, { ...env, THREAD_PROBE_SECRET: "" }]) {
+    assert.equal((await worker.fetch(makeRequest("/probe"), settings)).status, 404);
+  }
+  const unknown = await worker.fetch(makeRequest("/probe", { headers: {} }), env);
+  assert.equal(unknown.status, 401);
+  const invalid = await worker.fetch(makeRequest("/probe", {
+    headers: { Authorization: "Bearer " + key.slice(1) },
+  }), env);
+  assert.equal(invalid.status, 401);
+  assert.deepEqual(calls, []);
+});
+
+test("only POST /probe with no body or query can trigger the binding", async () => {
+  const { calls, env } = fixture();
+  assert.equal((await worker.fetch(makeRequest("/"), env)).status, 404);
+  assert.equal((await worker.fetch(makeRequest("/probe?x=1"), env)).status, 404);
+  assert.equal((await worker.fetch(makeRequest("/probe", { method: "GET" }), env)).status, 405);
+  assert.equal((await worker.fetch(makeRequest("/probe", { body: "private input" }), env)).status, 400);
+  assert.deepEqual(calls, []);
+});
+
+test("one binding call with fixed synthetic data and a small output cap", async () => {
+  const { calls, env } = fixture({ response: " THREAD_OK\n", unused: "private" });
+  const res = await worker.fetch(makeRequest("/probe"), env);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("Cache-Control"), "no-store");
+  assert.equal(res.headers.get("Access-Control-Allow-Origin"), null);
+  assert.deepEqual(await res.json(), {
+    status: "PASS", provider: "workers_ai_binding", model: "@cf/ibm-granite/granite-4.0-h-micro",
+  });
+  assert.deepEqual(calls, [[
+    "@cf/ibm-granite/granite-4.0-h-micro",
+    { prompt: "Reply with exactly THREAD_OK and nothing else.", max_tokens: 32,
+      temperature: 0, stream: false },
+  ]]);
+});
+
+test("a wrong reply or rejected binding is visible, sanitized, and not retried", async () => {
+  const { calls, env } = fixture({ response: "private provider output" });
+  const wrong = await worker.fetch(makeRequest("/probe"), env);
+  assert.equal(wrong.status, 502);
+  assert.equal((await wrong.json()).reason, "unexpected_reply");
+  assert.equal(calls.length, 1);
+  env.AI.run = async () => { calls.push([]); throw new Error("private exception"); };
+  const failed = await worker.fetch(makeRequest("/probe"), env);
+  assert.equal(failed.status, 503);
+  assert.deepEqual(await failed.json(), { status: "FAIL", reason: "provider_unavailable" });
+  assert.equal(calls.length, 2);
+  delete env.AI;
+  assert.equal((await worker.fetch(makeRequest("/probe"), env)).status, 503);
+  assert.equal(calls.length, 2);
+});

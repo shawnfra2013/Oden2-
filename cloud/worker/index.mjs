@@ -1,0 +1,56 @@
+// Private Cloudflare binding probe. No caller-controlled model input.
+const model = "@cf/ibm-granite/granite-4.0-h-micro";
+const tokenPattern = /^[A-Za-z0-9_-]{32,128}$/;
+const encoder = new TextEncoder();
+
+function json(code, value, extra = {}) {
+  return Response.json(value, { status: code, headers: {
+    "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", ...extra,
+  } });
+}
+
+async function matches(a, b) {
+  const [left, right] = await Promise.all([a, b].map(async (value) =>
+    new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(value)))
+  ));
+  let difference = 0;
+  for (let i = 0; i < left.length; i++) difference |= left[i] ^ right[i];
+  return difference === 0;
+}
+
+export default {
+  async fetch(req, env) {
+    const url = new URL(req.url);
+    const secret = env.THREAD_PROBE_SECRET;
+    if (url.pathname !== "/probe" || url.search || env.THREAD_FREE_PILOT !== "1"
+        || typeof secret !== "string" || !tokenPattern.test(secret)) {
+      return json(404, { status: "BLOCKED", reason: "probe_unavailable" });
+    }
+    if (req.method !== "POST") {
+      return json(405, { status: "BLOCKED", reason: "method_not_allowed" }, { Allow: "POST" });
+    }
+    const authorization = req.headers.get("Authorization") ?? "";
+    const supplied = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
+    if (!tokenPattern.test(supplied) || !(await matches(supplied, secret))) {
+      return json(401, { status: "BLOCKED", reason: "authentication_required" });
+    }
+    if (req.body !== null) return json(400, { status: "BLOCKED", reason: "body_not_allowed" });
+    if (typeof env.AI?.run !== "function") {
+      return json(503, { status: "BLOCKED", reason: "binding_missing" });
+    }
+
+    let reply;
+    try {
+      reply = await env.AI.run(model, {
+        prompt: "Reply with exactly THREAD_OK and nothing else.",
+        max_tokens: 32, temperature: 0, stream: false,
+      });
+    } catch {
+      return json(503, { status: "FAIL", reason: "provider_unavailable" });
+    }
+    if (typeof reply?.response !== "string" || reply.response.trim() !== "THREAD_OK") {
+      return json(502, { status: "FAIL", reason: "unexpected_reply" });
+    }
+    return json(200, { status: "PASS", provider: "workers_ai_binding", model });
+  },
+};

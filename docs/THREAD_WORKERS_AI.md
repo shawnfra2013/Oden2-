@@ -7,7 +7,8 @@ to Cloudflare. It does not deploy a Worker or enable automatic requests.
 ## Run once on Workers Free
 
 1. In an existing Cloudflare Free account, open **Workers AI → REST API**.
-   Use its account-scoped token template with **Workers AI Read and Edit**.
+   Use an account-scoped **Workers AI Read** token; the model endpoint lists
+   Read as sufficient. The general setup guide's template may also grant Edit.
    Load the token securely into the process environment as
    `CLOUDFLARE_AUTH_TOKEN` and the account ID as `CLOUDFLARE_ACCOUNT_ID`.
    Do not put either into the command, repository, bridge, or CI logs.
@@ -33,3 +34,25 @@ The script makes no persistent configuration changes.
 References: [Cloudflare REST API](https://developers.cloudflare.com/workers-ai/get-started/rest-api/),
 [Granite model](https://developers.cloudflare.com/workers-ai/models/granite-4.0-h-micro/),
 [Workers AI pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/).
+
+## Hosted Worker (no Samsung or REST token)
+
+The separate `cloud/worker` module uses Cloudflare's native AI binding. GitHub
+Actions runs offline tests only; neither GitHub nor CI is the runtime. This
+is a private smoke endpoint, not the chat UI or a bridge deployment.
+
+For an approved Free deployment, upload the reviewed revision to the intended
+Cloudflare account with the supplied Wrangler config (or the equivalent
+dashboard settings). The code defaults to disabled with no public Worker URL
+or preview. In Cloudflare, install a new random 32+ character URL-safe
+`THREAD_PROBE_SECRET` as a Worker **secret**. Do not reuse the REST token or an
+account password. Set `THREAD_FREE_PILOT=1` only on Workers Free and use an
+authorized test route. Before the live test, prove a missing bearer returns 401
+and causes no inference. Then send one authenticated POST to `/probe` with no
+body or query. HTTP 200 with the PASS receipt proves a real binding reply;
+503 or 502 is not a pass. Log the revision and sanitized outcome in #220.
+After the pilot, remove the test route or turn the flag off. No scheduled
+calls, account credentials, or task execution are necessary.
+
+[AI binding documentation](https://developers.cloudflare.com/workers-ai/configuration/bindings/)
+· [Endpoint permissions](https://developers.cloudflare.com/api/ai/methods/run-model/)
