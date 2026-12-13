@@ -185,6 +185,11 @@ function renderThreadFeed(feed,status,list,ping){
  const view=describeThreadFeed(feed);
  const changed=status.dataset.mood!==view.mood;
  status.dataset.mood=view.mood;
+ const compact=el("threadBuddyBridgeSummary");
+ if(compact){
+  const line=feed?.state==="fresh"?"Bridge: "+view.status.replace(/^\S+ /,""):"Bridge: no fresh update";
+  if(compact.textContent!==line)compact.textContent=line;
+ }
  if(status.textContent!==view.status) status.textContent=view.status;
  if(changed&&typeof status.animate==="function"&&typeof matchMedia==="function"
     &&!matchMedia("(prefers-reduced-motion: reduce)").matches){
