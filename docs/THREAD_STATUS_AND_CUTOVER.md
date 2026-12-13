@@ -13,14 +13,14 @@ Thread-Private-Bridge (private transport). Neither has been renamed.
 | Repeatable GitHub completion push | Private bridge PR #3 is merged. An owner-started GitHub job checked the pinned source revision and sent one matched bot event. This does not get its result from the Cloudflare Worker. |
 | Native run identity + completion push | Public draft [#224](https://github.com/shawnfra2013/Oden2-/pull/224) and private bridge test PR #2 contain the verifier and paired GitHub Actions proof. The live proof accepted a GitHub-issued identity, rejected wrong scope and replay, and matched one private wake. No PEM was used. Cross-process Cloudflare replay protection is not deployed. |
 | Naming and history | [#225](https://github.com/shawnfra2013/Oden2-/pull/225) is source-tested on its recorded draft head. Commands, service identifiers, prior evidence, and existing working links remain intact. No app label or repo setting changed. |
-| Compatibility work | Private bridge draft #4 prepares three workflows for either naming pair. This source slice updates the updater's CI identity check, event receipts, mobile status name resolution and links, and the manual source release gate. The same draft now accepts either approved SSH bridge name and pins encrypted mobile mail to the private repository ID. Private bridge draft #4 also fixes retry of an existing feedback request without an extra write. These are compatibility drafts, not installed changes. |
+| Compatibility work | Private bridge draft #4 prepares three workflows for either naming pair. This source slice updates the updater's CI identity check, event receipts, mobile status name resolution and links, and the manual source release gate. Public snapshot and terminal calls and the diagnostic command route now address the same repo by ID. The same draft now accepts either approved SSH bridge name and pins encrypted mobile mail to the private repository ID. Private bridge draft #4 also fixes retry of an existing feedback request without an extra write. These are compatibility drafts, not installed changes. |
 | Earlier cloud and desktop work | [#221](https://github.com/shawnfra2013/Oden2-/pull/221) holds separate cloud staging evidence; [#179](https://github.com/shawnfra2013/Oden2-/pull/179) is the Samsung read-first register. Neither supplies fresh device evidence for this rename. |
 
 ## Remaining, in order
 
 1. **Review the compatibility patches and finish the remaining bindings.**
    Confirm the exact source and bridge draft heads and CI. Review and exercise the migrated mailbox and encrypted-chat handlers. Inspect
-   terminal/rollout scripts, the optional Cloudflare notice endpoint, and active
+   the remaining rollout script, the optional Cloudflare notice endpoint, and active
    watches for exact old slug bindings. Confirm the feedback retry fix on the
    final workflow revision; no resubmission is allowed.
 2. **Prepare release safely.** Prove old and new names retain the intended

@@ -15,7 +15,7 @@ from urllib.error import HTTPError, URLError
 from scripts.odin_preflight import private_mailbox_launch_path
 
 ROOT = Path(__file__).resolve().parents[1]
-API = "https://api.github.com/repos/shawnfra2013/Oden2-"
+API = "https://api.github.com/repositories/1414399089"
 NAMES = ("odin-private-mailbox", "odin-git-sync", "odin-task-worker",
          "odin-local-model", "odin-stage5")
 SHA = re.compile(r"[0-9a-f]{40}\Z")
