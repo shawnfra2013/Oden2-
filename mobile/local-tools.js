@@ -63,7 +63,7 @@
   function clipPage() {
     const article = document.querySelector("article, main") || document.body;
     const excerpt = (String(window.getSelection()).trim() || article.innerText).slice(0, 1200);
-    window.prompt("Copy this excerpt into your Odin question or project note.", excerpt);
+    window.prompt("Copy this excerpt into your Thread Mobile question or project note.", excerpt);
   }
   get("clipBookmark").href = "javascript:(" + clipPage.toString() + ")();void 0";
 })();
