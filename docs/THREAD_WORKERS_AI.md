@@ -93,3 +93,10 @@ against the current GitHub checkout. Start by having an authorized worker
 propose a narrow patch on an isolated branch; an independent verifier must
 record exact-revision checks. Thread should never auto-merge, deploy, change
 permissions or train live weights as a consequence of a proposal.
+
+Live ingress regression: the deployed Worker returned HTTP 401 to the
+anonymous POST, then HTTP 400 to the authenticated bodyless POST because
+Cloudflare exposed it as an empty stream. The repair reads only enough
+to prove EOF and still rejects any bytes, including whitespace. This
+failure never reached the inference binding. Retest the deployed revision
+before marking the Worker inference gate passed.

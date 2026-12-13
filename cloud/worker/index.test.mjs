@@ -122,3 +122,12 @@ test("private about reports machine facts without running a model", async () => 
     .capabilities.fixed_model_probe, "binding_missing");
   assert.deepEqual(calls, []);
 });
+
+test("an empty POST stream forwarded by Cloudflare is not a request payload", async () => {
+  const { calls, env } = fixture();
+  const empty = makeRequest("/probe", { body: "" });
+  assert.notEqual(empty.body, null);
+  assert.equal((await worker.fetch(empty, env)).status, 200);
+  assert.equal((await worker.fetch(makeRequest("/probe", { body: " " }), env)).status, 400);
+  assert.equal(calls.length, 1);
+});

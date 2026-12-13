@@ -27,6 +27,27 @@ async function matches(a, b) {
   return difference === 0;
 }
 
+async function requestIsEmpty(req) {
+  const length = req.headers.get("Content-Length");
+  if (length !== null && length !== "0") return false;
+  if (req.body === null) return true;
+  // Cloudflare can provide an empty stream even for a POST with no payload.
+  // Inspect only enough to prove EOF; never buffer caller-supplied bytes.
+  const reader = req.body.getReader();
+  try {
+    for (let i = 0; i < 4; i++) {
+      const { done, value } = await reader.read();
+      if (done) return true;
+      if (value?.byteLength !== 0) return false;
+    }
+    return false;
+  } catch {
+    return false;
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 function capabilities(env) {
   const enabled = env.THREAD_FREE_PILOT === "1";
   const bound = typeof env.AI?.run === "function";
@@ -69,7 +90,7 @@ export default {
     if (!tokenPattern.test(supplied) || !(await matches(supplied, secret))) {
       return json(401, { status: "BLOCKED", reason: "authentication_required" });
     }
-    if (req.body !== null) return json(400, { status: "BLOCKED", reason: "body_not_allowed" });
+    if (!(await requestIsEmpty(req))) return json(400, { status: "BLOCKED", reason: "body_not_allowed" });
     if (about) return json(200, capabilities(env));
     if (typeof env.AI?.run !== "function") {
       return receipt(503, { status: "BLOCKED", reason: "binding_missing" });
