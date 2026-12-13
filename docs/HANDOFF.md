@@ -21,19 +21,47 @@ No desktop, handheld, or mobile deployment was made as part of this update.
 
 | Surface | Verified evidence | Still not verified or not changed |
 | --- | --- | --- |
-| GitHub source | [Draft #221](https://github.com/shawnfra2013/Oden2-/pull/221) at `5be2587decaddaf5077774d2f9d80df021ee2593` passed project, browser, and CodeQL checks. The additive snapshot format and offline freshness validator passed. | Not merged; the existing scheduled artifact is not proof of input to the new cloud job. Check real artifact provenance, revision, age, and content before using it. |
+| GitHub source | [Draft #221](https://github.com/shawnfra2013/Oden2-/pull/221) at `cbaf560b68ad6e9e5350453adb87e19444c183e5` passed project, browser, CodeQL and project snapshot checks. | Draft only; not merged. Validate the provenance and freshness of each new artifact before use. |
 | Cloudflare inference | The protected inference pilot [returned a real reply with a matching log](https://github.com/shawnfra2013/Oden2-/issues/220#issuecomment-7668624135). Active version `ba5461d5-910b-48cf-a474-3259d0634c88` was checked again on December 13; preview URLs are off. | Fixed probe only. No general chat, no new model default, no device dependency. |
-| Cloudflare supervised jobs | One fixed [private staging job](https://github.com/shawnfra2013/Oden2-/issues/220#issuecomment-7669617224) recovered from a discarded reply and preserved both receipts through rollback. The test route and previews were rechecked and are off. | Manual advancement was used; unattended execution, real snapshot consumption, and production use are not verified. |
+| Cloudflare supervised jobs | [Hosted One-Start and live delivery](THREAD_SUPERVISED_JOB.md#verified-staged-delivery) used real exact-revision evidence. One job finished without manual Advance, and one private notification arrived and matched its report 2.6 seconds later. The route, previews and switches were turned off after the test. | Hosted mid-job interruption and production use remain unverified. This did not prove automatic wake by every sender or GitHub App access. |
 | Samsung Windows Workstation | Dated [local acceptance in #201](https://github.com/shawnfra2013/Oden2-/issues/201#issuecomment-7653213525) recorded a fixed readiness job completing with three ordered receipts. Use [Samsung's separate open-items register](https://github.com/shawnfra2013/Oden2-/pull/179) for Windows work. | No installation, fresh process check, or cloud-job integration was performed for #221. |
 | AYN Odin 2 handheld | The historical Termux mailbox receipts are documented below and in the [private mailbox runbook](ODIN_GITHUB_BRIDGE.md). This is a device path, not the cloud runtime. | No fresh handheld receipt or install was part of #221. |
 | iPhone | The separate iPhone-oriented local-chat Site is published with restricted access; hosting metadata was checked December 13. [Repository mobile guide](../mobile/README.md) covers a separate mobile surface. | No new publication, physical iPhone acceptance, or shared cloud-job status was verified for this release. |
 
 Source checks, staging evidence, installation and real target acceptance stay
 distinct. See [the evidence trail and staged roadmap](https://github.com/shawnfra2013/Oden2-/issues/220).
+### Next gate: Thread's own GitHub identity
+Reuse [#190](https://github.com/shawnfra2013/Oden2-/issues/190) for the
+GitHub App, not another bridge. Start with a private, owner-installed App
+on only the private bridge repo, **Pull requests: Read and write**, and no
+additional repository permissions beyond required Metadata. Use the
+[installation token exchange](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app)
+outside model context. Keep the App signing key in a server-side secret,
+not in Git, chat or receipts; minted tokens expire after an hour. Pin the
+installation and repository IDs and the expected bot identity. The current
+relay accepts the owner's identity, so prove both the new sender's comment
+and that the receiver actually accepts an event from that bot before removing
+the temporary token. An expired or revoked credential must produce a visible
+block, not a fallback or a second send. Source repo write access is a separate
+gate: supervised work branch and draft PR only, protected main, no auto-merge.
+No App registration or grant is implied by this plan.
+
+### Response contract for workers
+On a direct request, acknowledge as soon as intake accepts or rejects it,
+without waiting for the whole job. Report **running**, **done**, **blocked**
+or **failed**, with the next action and evidence or a clear unknown. Track
+request ID, verified target, revision, accepted time and last observation.
+Acknowledge intake separately from completion; a received message is not
+proof of task execution. If the intake or delivery deadline passes, make it
+visible as unverified and reconcile the same ID before any retry. Send a
+notification only for an actionable blocker or an agreed outcome. Test a
+successful request, a dead worker and a duplicate before calling this behavior
+supported for a new worker.
+
 Keep changes to the deployable artifacts and the table above synchronized on
 future approved releases. Do not copy private service URLs or credentials here.
 
-**Updated:** November 23, 2026 (Central). This is the current human-reviewed checkpoint. Use [the timestamped snapshot workflow](https://github.com/shawnfra2013/Oden2-/actions/workflows/odin-project-snapshot.yml) and the actual GitHub main SHA for subsequent sessions. Historical material is not a deployment guide.
+The November checkpoint below is historical. Use the current Git revision and the timestamped snapshot workflow for new sessions.
 
 ## November 23 — Verified GitHub repair merges (source only)
 
