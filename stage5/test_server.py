@@ -66,6 +66,22 @@ class Stage55Tests(unittest.TestCase):
         data = json.loads(content)
         self.assertEqual(data["access"], "read_only")
 
+    def test_status_feed_requires_session_and_returns_unknown_when_stale(self):
+        from unittest.mock import patch
+
+        hdr = {"Origin": "http://127.0.0.1:8765", "Content-Type": "application/json",
+               "X-Odin-Request": "chat"}
+        with patch("thread_job_status.read_status", return_value={"state": "stale"}) as read:
+            status, _ = self.request("POST", "/api/thread-status", "{}", dict(hdr, Cookie=""))
+            self.assertEqual(status, 403)
+            read.assert_not_called()
+            status, content = self.request("POST", "/api/thread-status", "{}", hdr)
+            self.assertEqual(status, 200)
+            self.assertEqual(json.loads(content), {"state": "stale"})
+            read.assert_called_once_with()
+            status, _ = self.request("POST", "/api/thread-status", '{"path":"other"}', hdr)
+            self.assertEqual(status, 400)
+
     def test_invalid_host_rejected(self):
         status, _ = self.request(
             "GET", "/api/health",
