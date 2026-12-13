@@ -106,6 +106,11 @@ class ThreadFrameTests(unittest.TestCase):
         sprite += bytes((16, 0, 0, 0)) + (127).to_bytes(3, "little") * 2
         index, css, js = patch_frame(INDEX, "", READINESS, sprite=sprite, flinch=sprite)
         self.assertIn('id="threadDuoNeutral"', index)
+        self.assertIn('observePairedReadiness(s,character)', js)
+        self.assertIn('pairedDoneJob===s.job_id', js)
+        self.assertIn('s.receipts.every(r=>r.state==="passed")', js)
+        self.assertIn('[data-linked-sprite][data-beat="active"]', css)
+        self.assertIn('thread-pair-working 800ms', css)
         self.assertIn('id="threadDuoFlinch"', index)
         self.assertNotIn('id="threadTatoLayer"', index)
         self.assertIn("data-linked-sprite", css)
