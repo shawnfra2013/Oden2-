@@ -16,7 +16,7 @@
 ## Standard change workflow
 **Start-of-session entry:** [Working with Thread](docs/WORK_WITH_ODIN.md) supplies the quick read, live GitHub/receipt checks, tool/agent roles, and persistence boundaries. It must be read before choosing a task, but it does not override the controls in this file, [release gates](docs/RELEASE_GATES.md), or [collaboration proof](docs/COLLABORATION_FRAMEWORK.md).
 
-1. Start with the [read-first guide](docs/WORK_WITH_ODIN.md), [README](README.md), [runtime truth](docs/ODIN_RUNTIME.md), [current handoff](docs/HANDOFF.md), and [open GitHub issues](docs/TASK_BOARD.md). Validate current GitHub SHA and matched private receipts; archive records are historical only.
+1. Start with the [read-first guide](docs/WORK_WITH_ODIN.md), [README](README.md), [runtime truth](docs/ODIN_RUNTIME.md), [current handoff](docs/HANDOFF.md), and [open GitHub issues](docs/TASK_BOARD.md). Validate the current GitHub SHA and exact-check evidence. Only require matched device receipts if a specific device action or rollout is in scope; archive records are historical only.
 2. Before editing, identify the relevant issue and current main SHA. Record acceptance criteria; do not reopen completed milestones because of old folder names.
 3. Make the smallest reviewable branch/PR, preserving credentials and device state. Do not add hosting or services without a reviewed architecture change.
 4. Run **source checks**: unit tests, syntax, lint, tracked file/path integrity, listener collision detection, active-document guard, and secret checks. Never describe a passing source check as a physical-device test.

@@ -2,6 +2,12 @@
 
 **Updated:** November 23, 2026 (Central). This is the current human-reviewed checkpoint. Use [the timestamped snapshot workflow](https://github.com/shawnfra2013/Oden2-/actions/workflows/odin-project-snapshot.yml) and the actual GitHub main SHA for subsequent sessions. Historical material is not a deployment guide.
 
+## December 13 — Corrected acceptance scope
+
+**Mistake:** A GitHub repo-rename preflight was held for an Odin 2 mailbox response even though the handheld was not part of the task. The read-first prose combined the GitHub and device evidence lists, and the source preflight's device release status was mistaken for a GitHub cutover verdict. The follow-up on that device ping was stopped.
+
+**Correction:** Classify the target first. For a GitHub-only rename, green checks at the approved exact revision plus a matching GitHub Threader wake satisfy the GitHub evidence gate (alongside verified repo identity/visibility and required approvals). An offline handheld, Samsung, or unused iPhone app does not invalidate that result. For a later device installation, mark device acceptance separately and require a fresh matching receipt on the named target. Read the current source and handoff and use deterministic evidence before choosing next steps or calling a model.
+
 ## November 23 — Verified GitHub repair merges (source only)
 
 At public `main` **`4cc3dcd0e1b267c3a8f0741ba071ca913b8f9385`** the following independent source repairs were merged after exact PR-head GitHub Actions `Odin Checks`, `Offline chat browser acceptance` and `Odin CodeQL Security Scan` each completed **success**: [#165](https://github.com/shawnfra2013/Oden2-/pull/165) (`f1328903fbc1caedaa69d263041b426b9a4316f3`, reject padded milestone evidence references), [#166](https://github.com/shawnfra2013/Oden2-/pull/166) (`13a0a9c1236516151126ccdd6152ee5d61dda381`, keep valid Unicode feedback readable and reject invalid Unicode), and [#168](https://github.com/shawnfra2013/Oden2-/pull/168) (`4cc3dcd0e1b267c3a8f0741ba071ca913b8f9385`, correct #79 local inference task-board evidence). The event-evidence workflow was skipped on these heads and is not counted as a pass. **These are source merges, not Thread installation or physical agent-read verification.**
