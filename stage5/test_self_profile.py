@@ -36,6 +36,34 @@ class SelfProfileTests(unittest.TestCase):
             self.assertIn("not enabled or not verified", report)
             self.assertIn("No general file", context_for_local(stat))
 
+    def test_real_upgrade_prompt_uses_configuration_not_guessing(self):
+        request = classify_request("what upgrades do you think will eve you best. .list 5")
+        self.assertEqual(request, ("upgrades", None))
+        self.assertEqual(classify_request("/upgrades"), request)
+        status = snapshot(".", provider="local", provider_ready=True, chat_store=True,
+                          heart=True, dictation=True, readiness=True, model_id="qwen35",
+                          include_source=False)
+        answer = answer_request(".", request, status)
+        self.assertEqual(sum(line[:1] in "12345" and line[1:3] == ". "
+                             for line in answer.splitlines() if line), 5)
+        self.assertIn("Reuse dictation and Heart", answer)
+        self.assertIn("editable, unsent draft", answer)
+        self.assertIn("not a live microphone test", answer)
+        self.assertIn("not a chat restore test", answer)
+        self.assertIn("/about and /inspect are commands", answer)
+        self.assertNotIn("Enable Heart", answer)
+
+    def test_disabled_dictation_stays_unverified_and_unrelated_prompts_stay_chat(self):
+        status = snapshot(".", provider="local", provider_ready=True, chat_store=False,
+                          heart=False, dictation=False, readiness=False, model_id=None,
+                          include_source=False)
+        request = classify_request("What does the dictation button do?")
+        self.assertEqual(request, ("dictation", None))
+        self.assertIn("not reported as configured", answer_request(".", request, status))
+        self.assertIn("missing local voice", answer_request(".", ("upgrades", None), status))
+        for prompt in ("enable the dictation button", "list 5 upgrades for this script"):
+            self.assertEqual(classify_request(prompt), (None, None))
+
     def test_reject_symlink_and_oversized_fixed_source(self):
         with tempfile.TemporaryDirectory() as path:
             root = Path(path)
