@@ -105,3 +105,17 @@ only if that job exists for Start or the requested checkpoint is present for
 Advance. Missing, earlier or unreadable evidence still returns UNVERIFIED.
 It does not resend the write, run a model, or advance another step. If the
 client loses the whole HTTP response, it should still read the same job ID.
+
+### One-Start project report (draft, separate opt-in)
+
+With all three pilot switches enabled, an authorized supervisor can Start a
+fixed read-only report with `POST /reports/<id>?revision=<exact-main-sha>`.
+The input is the already-published, matching snapshot, not caller-supplied
+evidence. A missing or wrong input does not schedule a job. The journal
+schedules one [Durable Object alarm](https://developers.cloudflare.com/durable-objects/api/alarms/),
+then persists the pinned input. A wake without a persisted job does nothing.
+Read with `GET /reports/<id>`; a repeated Start with that same ID and revision
+returns its existing state. The alarm builds the report in two durable stages.
+The job can be done while the report correctly says source checks failed.
+An overdue job is unverified, not silently green. The report has no model calls,
+external effects, or manual Advance route.

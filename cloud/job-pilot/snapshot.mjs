@@ -29,7 +29,7 @@ export function normalizeReceipt(value) {
     producer_revision, expected_main_revision, observed_at_utc };
 }
 
-function isCurrent(receipt, now) {
+export function isCurrent(receipt, now) {
   const age = now - Date.parse(receipt.observed_at_utc);
   return age >= 0 && age <= maxAge;
 }

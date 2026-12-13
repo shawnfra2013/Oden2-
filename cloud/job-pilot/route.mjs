@@ -80,9 +80,51 @@ async function handleSnapshot(req, env, id, query) {
   return json(503, { status: "UNVERIFIED", reason: "snapshot_result_unavailable", job_id: id });
 }
 
+async function handleReport(req, env, id, query) {
+  const secret = env.THREAD_JOB_SECRET;
+  if (env.THREAD_JOB_PILOT !== "1" || env.THREAD_SNAPSHOT_INTAKE !== "1" || env.THREAD_REPORT_PILOT !== "1"
+      || typeof secret !== "string" || !tokenPattern.test(secret)) return block(404, "report_unavailable");
+  const supplied = (req.headers.get("authorization") ?? "").match(/^Bearer (\S+)$/)?.[1] ?? "";
+  if (!tokenPattern.test(supplied) || !(await matches(supplied, secret))) return block(401, "authentication_required");
+  if (!["GET", "POST"].includes(req.method)) return block(405, "method_not_allowed", { Allow: "GET, POST" });
+  const revision = query.get("revision");
+  const starting = req.method === "POST";
+  if (starting ? query.size !== 1 || !/^[a-f0-9]{40}$/.test(revision ?? "") : query.size !== 0) {
+    return block(400, "invalid_report_query");
+  }
+  if (!(await requestIsEmpty(req))) return block(400, "body_not_allowed");
+  if (typeof env.THREAD_JOBS?.getByName !== "function") return block(503, "journal_binding_missing");
+  const response = (row) => row?.job_id !== id ? null
+    : starting && row.revision !== revision ? block(409, "report_revision_conflict")
+      : json(row.phase === "waiting" ? 202 : 200, row);
+  try {
+    const report = env.THREAD_JOBS.getByName("report:" + id);
+    const existing = await report.readReport();
+    if (existing) return response(existing) ?? block(503, "report_result_mismatch");
+    if (!starting) return block(404, "report_not_found");
+    const input = await env.THREAD_JOBS.getByName("snapshot:project").snapshot("latest", "latest", null);
+    if (!input || input.status === "UNVERIFIED" || input.latest_observation?.expected_main_revision !== revision) {
+      return json(409, { status: "UNVERIFIED", reason: "matching_snapshot_unavailable", job_id: id });
+    }
+    try {
+      const row = await report.startReport(id, input.latest_observation);
+      return response(row) ?? json(409, { status: "UNVERIFIED", reason: "snapshot_not_current", job_id: id });
+    } catch {
+      const saved = await env.THREAD_JOBS.getByName("report:" + id).readReport();
+      if (saved) return response(saved) ?? block(503, "report_result_mismatch");
+    }
+  } catch {
+    // Never submit a second start after an ambiguous result.
+  }
+  return json(503, { status: "UNVERIFIED", reason: "report_result_unavailable", job_id: id });
+}
+
 export async function handle(req, env) {
   const url = new URL(req.url);
   const [, jobs, id, suffix, ordinal, ...extra] = url.pathname.split("/");
+  if (jobs === "reports" && validId(id) && suffix === undefined) {
+    return handleReport(req, env, id, url.searchParams);
+  }
   if (jobs === "snapshots" && (validId(id) || id === "latest") && suffix === undefined) {
     return handleSnapshot(req, env, id, url.searchParams);
   }

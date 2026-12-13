@@ -6,6 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { init, jobAction } from "./job.mjs";
 import { handle } from "./route.mjs";
+import { reportStatus, startReport, wakeReport } from "./report.mjs";
 import { initSnapshots, snapshotAction } from "./snapshot.mjs";
 
 const id = "a".repeat(32);
@@ -350,4 +351,71 @@ test("uncertain step never replays the write or returns an earlier checkpoint as
   assert.equal((await response.json()).status, "UNVERIFIED");
   assert.deepEqual(calls, ["advance:1", "status"]);
   assert.equal(jobAction(j.storage, "status", id).receipts.length, 1);
+});
+
+test("one Start yields one report despite an interrupted checkpoint and duplicate wake", async (t) => {
+  const open = journal(t);
+  const now = Date.parse("2026-12-13T10:30:00Z");
+  const revision = "a".repeat(40);
+  const latest_observation = {
+    status: "FAIL", reason: "exact_source_check_failed",
+    run_url: "https://github.com/shawnfra2013/Oden2-/actions/runs/41",
+    snapshot_run_url: "https://github.com/shawnfra2013/Oden2-/actions/runs/42",
+    artifact_id: 43, artifact_digest: "sha256:" + "e".repeat(64), producer_revision: "b".repeat(40),
+    expected_main_revision: revision, observed_at_utc: "2026-12-13T10:29:00Z",
+  };
+  let j = open();
+  let calls = 0;
+  let failAlarm = false;
+  const env = { THREAD_JOB_PILOT: "1", THREAD_SNAPSHOT_INTAKE: "1", THREAD_REPORT_PILOT: "1",
+    THREAD_JOB_SECRET: secret, THREAD_JOBS: {
+      getByName(name) {
+        if (name === "snapshot:project") return { snapshot: () => ({ status: "FAIL", latest_observation }) };
+        assert.equal(name, "report:" + id);
+        return {
+          readReport: () => reportStatus(j.storage, now),
+          async startReport(jobId, evidence) {
+            await startReport({ ...j.storage, setAlarm: async () => {
+              if (failAlarm) throw Error("alarm unavailable");
+              calls++;
+            } }, jobId, evidence, now);
+            throw Error("response lost after start was stored");
+          },
+        };
+      },
+    },
+  };
+  const request = (method, suffix = "", config = env) => handle(new Request(
+    "https://test.invalid/reports/" + id + suffix, { method, headers: { Authorization: "Bearer " + secret } },
+  ), config);
+  try {
+    assert.equal((await request("GET", "", { ...env, THREAD_REPORT_PILOT: "0" })).status, 404);
+    assert.equal((await request("POST", "?revision=" + "c".repeat(40))).status, 409);
+    assert.equal(calls, 0);
+    failAlarm = true;
+    assert.equal((await request("POST", "?revision=" + revision)).status, 503);
+    assert.equal(reportStatus(j.storage, now), null);
+    failAlarm = false;
+    assert.equal((await request("POST", "?revision=" + revision)).status, 202);
+    assert.equal((await request("POST", "?revision=" + revision)).status, 202);
+    assert.equal(calls, 1);
+    assert.equal((await request("GET")).status, 202);
+    assert.equal(reportStatus(j.storage, now + 300_000).phase, "unverified");
+    await assert.rejects(wakeReport({ ...j.storage, sync: async () => { throw Error("restart"); } }, now),
+      /restart/);
+    assert.equal(reportStatus(j.storage, now).checkpoint, id + ":evidence");
+    assert.equal(reportStatus(j.storage, now).result, null);
+    j.close();
+    j = open();
+    const resumed = { ...j.storage, sync: async () => {} };
+    await wakeReport(resumed, now + 1000);
+    const done = await (await request("GET")).json();
+    assert.equal(done.phase, "done");
+    assert.deepEqual(done.result, { id: id + ":report", revision, status: "FAIL",
+      source_run_url: latest_observation.run_url });
+    await wakeReport(resumed, now + 2000);
+    assert.deepEqual(await (await request("GET")).json(), done);
+    assert.equal((await request("POST", "?revision=" + "c".repeat(40))).status, 409);
+    assert.equal(calls, 1);
+  } finally { j.close(); }
 });
