@@ -144,3 +144,20 @@ candidate, preserving FAIL, PENDING and UNVERIFIED rather than calling them
 success. The relay must keep acknowledged event IDs durably and recover
 uncertain delivery before retrying. This source helper grants no permissions
 and does not establish an event transport.
+
+The optional private sender is off by default. Its staging destination is the
+private bridge test PR, not the public source repository. When explicitly
+configured with a repository-scoped fine-grained token, the sender posts a
+metadata-only marker after the terminal event is durable. The reader still
+must reconcile the exact report; a comment alone is not a completion. An
+ambiguous POST is checked by reading for the exact marker from the expected
+sender; it is not submitted again if delivery remains uncertain. The token
+is a server-only secret. This source does not set the token or activate a
+subscription, and must not be called operational without an actual wake.
+
+**Delivery acceptance: no verified ping, no pass.** A posted comment proves
+GitHub accepted or retained the marker, not that Dev was woken. A job result
+and its notification have separate outcomes. For milestones and actionable
+failures that require a notice, report delivery as verified only after the
+private trigger fires and the receiving side reconciles the same receipt.
+Routine progress updates do not generate notifications.

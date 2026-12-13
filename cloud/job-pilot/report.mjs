@@ -76,5 +76,64 @@ export function reportEnabled(env) {
 }
 
 export async function runReportAlarm(storage, env, now = Date.now()) {
-  if (reportEnabled(env)) await wakeReport(storage, now);
+  if (!reportEnabled(env)) return;
+  await wakeReport(storage, now);
+  if (env.THREAD_NOTICE_PILOT === "1") {
+    await storage.sync();
+    await deliverReportEvent(storage, env);
+  }
+}
+
+// The staging relay is fixed to the verified private test PR. Never accept a
+// destination, credential, or message from the caller.
+const noticeEndpoint = "https://api.github.com/repos/shawnfra2013/Odin-private-bridge/issues/2/comments";
+
+export async function deliverReportEvent(storage, env, send = fetch) {
+  if (env.THREAD_NOTICE_PILOT !== "1") return;
+  const row = read(storage);
+  if (!row?.event || row.delivery?.state === "posted") return;
+  const save = (state, extra = {}) => storage.transactionSync(() => {
+    const current = read(storage);
+    if (current?.event?.event_id !== row.event.event_id || current.delivery?.state === "posted") return;
+    const next = { ...current, delivery: { state, ...extra } };
+    storage.sql.exec("UPDATE job SET payload = ? WHERE id = ?", JSON.stringify(next), slot);
+  });
+  const uncertain = row.delivery?.state === "submitting" || row.delivery?.state === "unverified";
+  const secret = env.THREAD_NOTICE_GITHUB_TOKEN;
+  if (typeof secret !== "string" || !/^github_pat_[a-zA-Z0-9_]{30,200}$/.test(secret)) {
+    save(uncertain ? "unverified" : "blocked", { reason: "notice_credential_missing" });
+    return;
+  }
+  const marker = "thread-terminal:v1:" + row.event.event_id + ":" + row.revision;
+  const headers = { Authorization: "Bearer " + secret, Accept: "application/vnd.github+json",
+    "X-GitHub-Api-Version": "2026-03-10", "User-Agent": "Thread-private-receipt-relay" };
+  const matched = (c) => c?.body === marker && c?.user?.login === "shawnfra2013"
+    && Number.isSafeInteger(c?.id) && c.id > 0;
+  const readback = await send(noticeEndpoint + "?per_page=100", {
+    headers, redirect: "error", signal: AbortSignal.timeout(4000),
+  });
+  if (!readback.ok || readback.headers.get("link")?.includes('rel="next"')) {
+    save(uncertain ? "unverified" : "blocked", { reason: "notice_lookup_unavailable" });
+    return;
+  }
+  const comments = await readback.json();
+  if (!Array.isArray(comments)) throw new Error("notice_lookup_invalid");
+  const original = comments.find(matched);
+  if (original) {
+    save("posted", { comment_id: original.id });
+    return;
+  }
+  if (uncertain) {
+    save("unverified", { reason: "notice_acknowledgment_missing" });
+    return;
+  }
+  save("submitting");
+  await storage.sync();
+  const posted = await send(noticeEndpoint, { method: "POST", headers: { ...headers,
+    "Content-Type": "application/json" }, body: JSON.stringify({ body: marker }),
+    redirect: "error", signal: AbortSignal.timeout(4000) });
+  if (posted.status !== 201) throw new Error("notice_post_unconfirmed");
+  const result = await posted.json();
+  if (!matched(result)) throw new Error("notice_post_unconfirmed");
+  save("posted", { comment_id: result.id });
 }

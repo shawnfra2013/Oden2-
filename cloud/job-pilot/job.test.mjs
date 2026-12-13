@@ -6,7 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { init, jobAction } from "./job.mjs";
 import { handle } from "./route.mjs";
-import { reportStatus, runReportAlarm, startReport, wakeReport } from "./report.mjs";
+import { deliverReportEvent, reportStatus, runReportAlarm, startReport, wakeReport } from "./report.mjs";
 import { initSnapshots, snapshotAction } from "./snapshot.mjs";
 
 const id = "a".repeat(32);
@@ -435,6 +435,32 @@ test("one Start yields one report despite an interrupted checkpoint and duplicat
     assert.deepEqual(await (await request("GET")).json(), done);
     assert.equal((await request("POST", "?revision=" + "c".repeat(40))).status, 409);
     assert.equal(calls, 1);
+    let posted = 0, remote = null;
+    const noticeEnv = { THREAD_NOTICE_PILOT: "1", THREAD_NOTICE_GITHUB_TOKEN: "github_pat_" + "x".repeat(40) };
+    async function github(endpoint, options) {
+      assert.ok(endpoint.startsWith("https://api.github.com/repos/shawnfra2013/Odin-private-bridge/issues/2/comments"));
+      assert.equal(options.redirect, "error");
+      if (options.method !== "POST") return Response.json(remote ? [remote] : []);
+      assert.equal(reportStatus(j.storage, now).delivery.state, "submitting");
+      posted++;
+      remote = { id: 101, user: { login: "shawnfra2013" }, body: JSON.parse(options.body).body };
+      assert.equal(remote.body, "thread-terminal:v1:" + id + ":terminal:" + revision);
+      throw Error("response was lost after delivery");
+    }
+    await deliverReportEvent(resumed, {}, github);
+    assert.equal(posted, 0);
+    await deliverReportEvent(resumed, { THREAD_NOTICE_PILOT: "1" }, github);
+    assert.equal(reportStatus(j.storage, now).delivery.reason, "notice_credential_missing");
+    await assert.rejects(deliverReportEvent(resumed, noticeEnv, github), /lost after delivery/);
+    j.close();
+    j = open();
+    const restored = { ...j.storage, sync: async () => {} };
+    await deliverReportEvent(restored, noticeEnv, async () => new Response(null, { status: 503 }));
+    assert.equal(reportStatus(j.storage, now).delivery.state, "unverified");
+    await deliverReportEvent(restored, noticeEnv, github);
+    await deliverReportEvent(restored, noticeEnv, github);
+    assert.equal(posted, 1);
+    assert.deepEqual(reportStatus(j.storage, now).delivery, { state: "posted", comment_id: 101 });
   } finally { j.close(); }
   const late = journal(t)();
   try {
