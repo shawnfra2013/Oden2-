@@ -6,8 +6,8 @@ Windows workstation.
 
 | What it is | Name to use | Older names in notes, receipts, or links |
 | --- | --- | --- |
-| Project and public GitHub source | Thread; planned GitHub slug `shawnfra2013/Thread` | Odin, Oden2-, `shawnfra2013/Oden2-` |
-| Private GitHub transport | Thread Private Bridge; planned slug `shawnfra2013/Thread-Private-Bridge` | Private mailbox, `shawnfra2013/Odin-private-bridge` |
+| Project and public GitHub source | Thread; GitHub slug `shawnfra2013/Thread` | Odin, Oden2-, `shawnfra2013/Oden2-` |
+| Private GitHub transport | Thread Private Bridge; GitHub slug `shawnfra2013/Thread-Private-Bridge` | Private mailbox, `shawnfra2013/Odin-private-bridge` |
 | Local browser interface, including Samsung | Thread Local Workstation | Odin Local Workstation |
 | iPhone interface | Thread Mobile | Odin Mobile, Odin Control |
 | Supervised worker and completion ping | Threader | Thread worker or Thread pilot in earlier evidence |
@@ -15,9 +15,7 @@ Windows workstation.
 
 ## Rename is not a deployment
 
-The table records the intended repository names. Until the GitHub cutover is
-verified, the existing repository links still point to the names that work
-today. A repo rename does not update installed software, remotes, app labels,
+Both repositories were renamed on December 13, 2026. GitHub confirmed the same repo IDs and visibility (source public, transport private), with the old links resolving to the renamed repositories. A repo rename does not update installed software, remotes, app labels,
 GitHub Actions names, mailbox action names, or credentials. Old evidence
 keeps its original names and exact revisions so it remains auditable.
 
