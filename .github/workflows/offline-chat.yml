@@ -39,3 +39,7 @@ jobs:
           THREAD_BOARD_WIDTH=1280 python tests/browser_thread_task_board.py
         env:
           ODIN_TEST_CHROMIUM: /usr/bin/google-chrome
+      - name: Benchmark save failure and keyboard focus
+        run: python tests/browser_thread_task_board.py --failed-save
+        env:
+          ODIN_TEST_CHROMIUM: /usr/bin/google-chrome

@@ -35,7 +35,49 @@ with sync_playwright() as playwright:
     page.route("**/*", offline)
     if "--same-timestamp" in sys.argv:
         page.add_init_script("Date.now = () => 1000; Math.random = () => 0.25")
+    if "--failed-save" in sys.argv:
+        page.add_init_script("""() => {
+          const original = Storage.prototype.setItem;
+          Storage.prototype.setItem = function (k, v) {
+            if (window.failTaskWrites && k === "tasks_data") throw new DOMException("Full", "QuotaExceededError");
+            return original.call(this, k, v);
+          };
+        }""")
     page.goto(ORIGIN)
+    if "--failed-save" in sys.argv:
+        def add_task(name):
+            textbox = page.get_by_role("textbox", name="Task name")
+            textbox.fill(name)
+            textbox.press("Enter")
+
+        rows = page.get_by_test_id("task-row")
+        add_task("Already saved")
+        saved = rows.first.get_by_role("checkbox")
+        saved.focus()
+        saved.press("Space")
+        expect(saved).to_be_focused()
+        expect(saved).to_be_checked()
+        page.evaluate("window.failTaskWrites = true")
+        add_task("Keep my draft")
+        expect(page.locator("#save-error")).to_contain_text("Could not save")
+        expect(page.locator("#save-error")).to_be_visible()
+        expect(page.locator("#task-name")).to_have_value("Keep my draft")
+        expect(rows).to_have_count(1)
+        saved.press("Space")
+        expect(saved).to_be_checked()
+        page.get_by_role("button", name="Clear completed").click()
+        expect(rows).to_have_count(1)
+        assert not errors and not blocked
+        page.reload()
+        expect(rows).to_have_count(1)
+        expect(rows.first).to_contain_text("Already saved")
+        expect(saved).to_be_checked()
+        add_task("Works again")
+        expect(rows).to_have_count(2)
+        expect(page.locator("#save-error")).not_to_be_visible()
+        browser.close()
+        print("PASS: write failure is visible, draft preserved, saved state unchanged, keyboard focus retained.")
+        sys.exit(0)
     if "--same-timestamp" in sys.argv:
         entry = page.get_by_role("textbox", name="Task name")
         rows = page.get_by_test_id("task-row")

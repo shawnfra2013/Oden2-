@@ -138,6 +138,8 @@
             font-style: italic;
         }
 
+        #save-error { color: var(--error); }
+
         .sr-only {
             position: absolute;
             width: 1px;
@@ -163,6 +165,7 @@
         <button type="submit" id="add-btn">Add task</button>
     </form>
 
+    <p id="save-error" hidden></p>
     <div id="status-region" class="sr-only" aria-live="polite"></div>
 
     <ul id="task-list"></ul>
@@ -177,11 +180,25 @@
         const list = document.getElementById('task-list');
         const clearBtn = document.getElementById('clear-completed');
         const statusRegion = document.getElementById('status-region');
+        const saveError = document.getElementById('save-error');
 
         let tasks = (() => { try { const data = JSON.parse(localStorage.getItem('tasks_data')); return Array.isArray(data) ? data.filter(t => typeof t?.id === 'string' && typeof t?.text === 'string' && typeof t?.completed === 'boolean') : []; } catch (e) { return []; } })();
 
-        function save() {
-            localStorage.setItem('tasks_data', JSON.stringify(tasks));
+        function commit(nextTasks, message) {
+            try {
+                localStorage.setItem('tasks_data', JSON.stringify(nextTasks));
+            } catch {
+                saveError.textContent = 'Could not save. Your last saved tasks are unchanged.';
+                saveError.hidden = false;
+                updateStatus(saveError.textContent);
+                return false;
+            }
+            tasks = nextTasks;
+            saveError.hidden = true;
+            saveError.textContent = '';
+            render();
+            updateStatus(message);
+            return true;
         }
 
         function updateStatus(msg) {
@@ -208,7 +225,14 @@
                     checkbox.type = 'checkbox';
                     checkbox.id = `check-${task.id}`;
                     checkbox.checked = task.completed;
-                    checkbox.addEventListener('change', () => toggleTask(task.id));
+                    checkbox.addEventListener('change', () => {
+                        const wasFocused = document.activeElement === checkbox;
+                        if (!toggleTask(task.id)) {
+                            checkbox.checked = task.completed;
+                        } else if (wasFocused) {
+                            document.getElementById(checkbox.id)?.focus({ preventScroll: true });
+                        }
+                    });
 
                     const label = document.createElement('label');
                     label.htmlFor = `check-${task.id}`;
@@ -233,7 +257,7 @@
 
         function addTask(text) {
             const trimmed = text.trim();
-            if (!trimmed) return;
+            if (!trimmed) return false;
 
             const newTask = {
                 id: nextTaskId(),
@@ -241,37 +265,27 @@
                 completed: false
             };
 
-            tasks.push(newTask);
-            save();
-            render();
-            updateStatus(`Added task: ${trimmed}`);
+            return commit([...tasks, newTask], `Added task: ${trimmed}`);
         }
 
         function toggleTask(id) {
-            tasks = tasks.map(t => {
+            const nextTasks = tasks.map(t => {
                 if (t.id === id) {
                     return { ...t, completed: !t.completed };
                 }
                 return t;
             });
-            save();
-            render();
+            return commit(nextTasks, 'Task updated.');
         }
 
         function clearCompleted() {
-            const initialCount = tasks.length;
-            tasks = tasks.filter(t => !t.completed);
-            if (tasks.length !== initialCount) {
-                save();
-                render();
-                updateStatus('Completed tasks cleared.');
-            }
+            const nextTasks = tasks.filter(t => !t.completed);
+            if (nextTasks.length !== tasks.length) commit(nextTasks, 'Completed tasks cleared.');
         }
 
         form.addEventListener('submit', (e) => {
             e.preventDefault();
-            addTask(input.value);
-            input.value = '';
+            if (addTask(input.value)) input.value = '';
             input.focus();
         });
 

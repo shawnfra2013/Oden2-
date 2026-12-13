@@ -49,8 +49,11 @@ random source; it was not accepted. The sharpened browser case freezes both
 sources and checks the persisted identities after reloading. No production
 runtime or personal data is touched.
 
-Next proposed stress cases, not counted as passes: browser blocks storage
-writes; focus preservation across rerender; competing tabs modify the same store.
+Added acceptance: storage write denial retains the last saved task list,
+preserves the text draft, and shows a visible and announced error. Verify
+add, toggle, clear, reload and successful recovery; also maintain focus when
+a keyboard toggle rerenders the checkbox. Conflicting edits across tabs
+remain a proposed stress case, not a pass.
 
 
 Gemma's second ID proposal did not yield unique persisted string identities
