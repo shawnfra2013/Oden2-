@@ -3,7 +3,7 @@ from contextlib import closing
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from scripts.thread_ping_receipts import check_deadline, expect, observe, open_ledger
+from scripts.thread_ping_receipts import check_deadline, expect, handoff_gate, observe, open_ledger
 
 
 class PingReceiptsTests(unittest.TestCase):
@@ -69,6 +69,75 @@ class PingReceiptsTests(unittest.TestCase):
         self.assertEqual(self.db.execute(
             "SELECT COUNT(*) FROM thread_ping_event WHERE kind='delivered'").fetchone(), (1,))
 
+
+
+    def test_duplicate_ack_and_gate_remain_fast_under_writer_lock(self):
+        observe(self.db, self.ping, "sent", 101, "c"*32)
+        ack = observe(self.db, self.ping, "delivered", 102, "d"*32)
+        with closing(open_ledger(self.path)) as reader:
+            reader.execute("PRAGMA busy_timeout=0")
+            self.db.execute("BEGIN IMMEDIATE")
+            try:
+                self.assertEqual(observe(reader, self.ping, "delivered", 104, "d"*32), ack)
+                self.assertEqual(handoff_gate(reader, self.ping, 104)["delivery"], "PASS")
+                with self.assertRaises(ValueError):
+                    observe(reader, self.ping, "delivered", 104, "f"*32)
+            finally:
+                self.db.rollback()
+
+    def test_gate_fails_closed_and_late_receipt_never_erases_incident(self):
+        self.assertEqual(handoff_gate(self.db, "e"*32, 109)["delivery"], "UNVERIFIED")
+        self.assertEqual(handoff_gate(self.db, self.ping, 109)["delivery"], "PENDING")
+        observe(self.db, self.ping, "sent", 108, "c"*32)
+        self.assertEqual(handoff_gate(self.db, self.ping, 110)["delivery"], "OVERDUE")
+        check_deadline(self.db, self.ping, 110)
+        observe(self.db, self.ping, "delivered", 111, "d"*32)
+        self.assertEqual(handoff_gate(self.db, self.ping, 112),
+                         {"delivery":"LATE", "action":"NOT_REQUIRED",
+                          "incident":"missing_delivery"})
+        self.assertEqual(handoff_gate(self.db, self.ping, 110)["delivery"], "OVERDUE")
+
+    def test_gate_separates_delivery_from_required_action_and_job_completion(self):
+        p = expect(self.db, **dict(self.defaults, step="ready", action_due=True))
+        observe(self.db, p, "sent", 101, "c"*32)
+        observe(self.db, p, "delivered", 102, "d"*32)
+        self.assertEqual(handoff_gate(self.db, p, 108),
+                         {"delivery":"PASS", "action":"PENDING", "incident":None})
+        check_deadline(self.db, p, 111)
+        observe(self.db, p, "acted", 112, "e"*32)
+        self.assertEqual(handoff_gate(self.db, p, 115),
+                         {"delivery":"PASS", "action":"LATE", "incident":"missing_action"})
+        p = expect(self.db, **dict(self.defaults, step="blocked", action_due=True))
+        observe(self.db, p, "skipped", 103, "e"*32)
+        self.assertEqual(handoff_gate(self.db, p, 120),
+                         {"delivery":"SKIPPED", "action":"SKIPPED", "incident":None})
+
+    def test_repeat_flood_acks_only_once(self):
+        observe(self.db, self.ping, "sent", 101, "c"*32)
+        first = observe(self.db, self.ping, "delivered", 102, "d"*32)
+        def burst(_):
+            with closing(open_ledger(self.path)) as db:
+                return all(observe(db, self.ping, "delivered", 104, "d"*32) == first
+                           for _ in range(100))
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            self.assertTrue(all(pool.map(burst, range(8))))
+        self.assertEqual(self.db.execute(
+            "SELECT COUNT(*) FROM thread_ping_event WHERE kind='delivered'").fetchone(), (1,))
+
+
+    def test_uncommitted_delivery_cannot_pass_gate(self):
+        observe(self.db, self.ping, "sent", 101, "c"*32)
+        with closing(open_ledger(self.path)) as reader:
+            self.db.execute("BEGIN IMMEDIATE")
+            try:
+                self.db.execute("INSERT INTO thread_ping_event VALUES (?,?,?,?)",
+                                (self.ping, "delivered", 102, "d"*32))
+                self.assertEqual(handoff_gate(reader, self.ping, 103)["delivery"], "PENDING")
+            finally:
+                self.db.rollback()
+            self.assertEqual(handoff_gate(reader, self.ping, 110)["delivery"], "OVERDUE")
+            observe(reader, self.ping, "delivered", 111, "d"*32)
+            self.assertEqual(handoff_gate(self.db, self.ping, 112)["delivery"], "LATE")
 
 if __name__ == "__main__":
     unittest.main()
