@@ -88,7 +88,7 @@ export async function runReportAlarm(storage, env, now = Date.now()) {
 // destination, credential, or message from the caller.
 const noticeEndpoint = "https://api.github.com/repos/shawnfra2013/Odin-private-bridge/issues/2/comments";
 
-export async function deliverReportEvent(storage, env, send = fetch) {
+export async function deliverReportEvent(storage, env, send = (request, options) => globalThis.fetch(request, options)) {
   if (env.THREAD_NOTICE_PILOT !== "1") return;
   const row = read(storage);
   if (!row?.event || env.THREAD_NOTICE_JOB_ID !== row.job_id || row.delivery?.state === "posted") return;
@@ -109,15 +109,24 @@ export async function deliverReportEvent(storage, env, send = fetch) {
     "X-GitHub-Api-Version": "2026-03-10", "User-Agent": "Thread-private-receipt-relay" };
   const matched = (c) => c?.body === marker && c?.user?.login === "shawnfra2013"
     && Number.isSafeInteger(c?.id) && c.id > 0;
-  const readback = await send(noticeEndpoint + "?per_page=100", {
-    headers, redirect: "error", signal: AbortSignal.timeout(4000),
-  });
+  let readback, comments;
+  try {
+    readback = await send(noticeEndpoint + "?per_page=100", {
+      headers, redirect: "manual", signal: AbortSignal.timeout(4000),
+    });
+    if (readback.ok) comments = await readback.json();
+  } catch {
+    save(uncertain ? "unverified" : "blocked", { reason: "notice_lookup_transport_failed" });
+    return;
+  }
   if (!readback.ok || readback.headers.get("link")?.includes('rel="next"')) {
     save(uncertain ? "unverified" : "blocked", { reason: "notice_lookup_unavailable" });
     return;
   }
-  const comments = await readback.json();
-  if (!Array.isArray(comments)) throw new Error("notice_lookup_invalid");
+  if (!Array.isArray(comments)) {
+    save(uncertain ? "unverified" : "blocked", { reason: "notice_lookup_invalid" });
+    return;
+  }
   const original = comments.find(matched);
   if (original) {
     save("posted", { comment_id: original.id });
@@ -129,11 +138,18 @@ export async function deliverReportEvent(storage, env, send = fetch) {
   }
   save("submitting");
   await storage.sync();
-  const posted = await send(noticeEndpoint, { method: "POST", headers: { ...headers,
-    "Content-Type": "application/json" }, body: JSON.stringify({ body: marker }),
-    redirect: "error", signal: AbortSignal.timeout(4000) });
-  if (posted.status !== 201) throw new Error("notice_post_unconfirmed");
-  const result = await posted.json();
-  if (!matched(result)) throw new Error("notice_post_unconfirmed");
+  let result;
+  try {
+    const posted = await send(noticeEndpoint, { method: "POST", headers: { ...headers,
+      "Content-Type": "application/json" }, body: JSON.stringify({ body: marker }),
+      redirect: "manual", signal: AbortSignal.timeout(4000) });
+    if (posted.status === 201) result = await posted.json();
+  } catch {
+    // Leave a durable failure receipt; reconciliation must not resubmit.
+  }
+  if (!matched(result)) {
+    save("unverified", { reason: "notice_post_unconfirmed" });
+    return;
+  }
   save("posted", { comment_id: result.id });
 }

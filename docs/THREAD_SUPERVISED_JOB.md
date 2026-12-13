@@ -165,3 +165,18 @@ Routine progress updates do not generate notifications.
 The staging sender additionally requires an exact, preselected job ID
 (`THREAD_NOTICE_JOB_ID`). Other jobs complete silently. This is a narrow
 staging control, not a policy for sending every future routine report.
+
+### Verified staged delivery
+
+On December 13, 2026 a single authorized cloud Start saved its exact-revision
+report, posted one marker to the private bridge, and delivered a matching wake
+in about three seconds after the report was recorded. GitHub's comment was
+read back and matched to the independently fetched authenticated report.
+No inference, device runtime, or production notification was involved. The
+staging route and all switches were off again after the test.
+
+Use manual redirect handling for GitHub requests and reject non-success
+responses. Cloudflare's staging compatibility date did not support
+`redirect: "error"`; the runtime rejected the request before it reached GitHub.
+Lookup failures and uncertain sends now leave separate durable status, without
+logging secret material or automatically repeating a send.

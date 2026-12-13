@@ -439,7 +439,7 @@ test("one Start yields one report despite an interrupted checkpoint and duplicat
     const noticeEnv = { THREAD_NOTICE_PILOT: "1", THREAD_NOTICE_JOB_ID: id, THREAD_NOTICE_GITHUB_TOKEN: "github_pat_" + "x".repeat(40) };
     async function github(endpoint, options) {
       assert.ok(endpoint.startsWith("https://api.github.com/repos/shawnfra2013/Odin-private-bridge/issues/2/comments"));
-      assert.equal(options.redirect, "error");
+      assert.equal(options.redirect, "manual");
       if (options.method !== "POST") return Response.json(remote ? [remote] : []);
       assert.equal(reportStatus(j.storage, now).delivery.state, "submitting");
       posted++;
@@ -453,7 +453,19 @@ test("one Start yields one report despite an interrupted checkpoint and duplicat
     assert.equal(reportStatus(j.storage, now).delivery, undefined);
     await deliverReportEvent(resumed, { THREAD_NOTICE_PILOT: "1", THREAD_NOTICE_JOB_ID: id }, github);
     assert.equal(reportStatus(j.storage, now).delivery.reason, "notice_credential_missing");
-    await assert.rejects(deliverReportEvent(resumed, noticeEnv, github), /lost after delivery/);
+    await deliverReportEvent(resumed, noticeEnv, async (_url, options) => {
+      assert.equal(options.redirect, "manual");
+      assert.equal(options.method, undefined);
+      return new Response(null, { status: 302, headers: { Location: "https://example.invalid/" } });
+    });
+    assert.deepEqual(reportStatus(j.storage, now).delivery,
+      { state: "blocked", reason: "notice_lookup_unavailable" });
+    await deliverReportEvent(resumed, noticeEnv, async () => { throw Error("lookup unavailable"); });
+    assert.deepEqual(reportStatus(j.storage, now).delivery,
+      { state: "blocked", reason: "notice_lookup_transport_failed" });
+    await deliverReportEvent(resumed, noticeEnv, github);
+    assert.deepEqual(reportStatus(j.storage, now).delivery,
+      { state: "unverified", reason: "notice_post_unconfirmed" });
     j.close();
     j = open();
     const restored = { ...j.storage, sync: async () => {} };
