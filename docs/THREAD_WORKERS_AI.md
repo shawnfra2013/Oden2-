@@ -78,3 +78,18 @@ and malformed requests are not logged by the handler. Worker invocation
 logging and traces are off for this short pilot. If ingress never reaches the
 Worker, expect no application receipt; diagnose that separately rather than
 reporting that the logs prove zero failures.
+
+
+## What Thread knows about this runtime
+
+Authenticated `GET /about` reads actual runtime switches and binding
+availability without spending inference. `configured_not_verified` is not a
+live reply. It reports that the Cloudflare pilot is device-independent and
+does not yet run general chat, write to GitHub, edit memory, change its own
+source, or train. The local Workstation and iPhone remain separate surfaces.
+
+For future self-improvement, reuse the [supervised collaboration framework](COLLABORATION_FRAMEWORK.md)
+against the current GitHub checkout. Start by having an authorized worker
+propose a narrow patch on an isolated branch; an independent verifier must
+record exact-revision checks. Thread should never auto-merge, deploy, change
+permissions or train live weights as a consequence of a proposal.

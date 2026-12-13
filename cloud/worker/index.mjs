@@ -27,16 +27,42 @@ async function matches(a, b) {
   return difference === 0;
 }
 
+function capabilities(env) {
+  const enabled = env.THREAD_FREE_PILOT === "1";
+  const bound = typeof env.AI?.run === "function";
+  return {
+    project: "Thread",
+    purpose: "A supervised assistant for scoped tasks and reviewable GitHub work.",
+    runtime: "cloudflare_worker_pilot",
+    source_of_truth: "shawnfra2013/Oden2-",
+    device_required: false,
+    capabilities: {
+      capability_report: true,
+      fixed_model_probe: !enabled ? "disabled" : bound ? "configured_not_verified" : "binding_missing",
+      general_chat: false,
+      task_execution: false,
+      github_write: false,
+      private_memory_edit: false,
+      self_modify: false,
+      train_weights: false,
+    },
+    model: enabled && bound ? model : null,
+  };
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     const secret = env.THREAD_PROBE_SECRET;
-    if (url.pathname !== "/probe" || url.search || env.THREAD_FREE_PILOT !== "1"
+    const about = url.pathname === "/about";
+    if ((!about && url.pathname !== "/probe") || url.search
+        || (!about && env.THREAD_FREE_PILOT !== "1")
         || typeof secret !== "string" || !tokenPattern.test(secret)) {
       return json(404, { status: "BLOCKED", reason: "probe_unavailable" });
     }
-    if (req.method !== "POST") {
-      return json(405, { status: "BLOCKED", reason: "method_not_allowed" }, { Allow: "POST" });
+    const method = about ? "GET" : "POST";
+    if (req.method !== method) {
+      return json(405, { status: "BLOCKED", reason: "method_not_allowed" }, { Allow: method });
     }
     const authorization = req.headers.get("Authorization") ?? "";
     const supplied = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
@@ -44,6 +70,7 @@ export default {
       return json(401, { status: "BLOCKED", reason: "authentication_required" });
     }
     if (req.body !== null) return json(400, { status: "BLOCKED", reason: "body_not_allowed" });
+    if (about) return json(200, capabilities(env));
     if (typeof env.AI?.run !== "function") {
       return receipt(503, { status: "BLOCKED", reason: "binding_missing" });
     }

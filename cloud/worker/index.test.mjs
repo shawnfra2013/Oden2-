@@ -100,3 +100,25 @@ test("authorized failure logs a sanitized receipt; denied traffic does not", asy
     receipt_id: receipt.receipt_id,
   });
 });
+
+test("private about reports machine facts without running a model", async () => {
+  const { env, calls } = fixture();
+  const req = () => makeRequest("/about", { method: "GET" });
+  const unauthorized = await worker.fetch(makeRequest("/about", { method: "GET", headers: {} }), env);
+  assert.equal(unauthorized.status, 401);
+  const enabled = await worker.fetch(req(), env);
+  assert.equal(enabled.status, 200);
+  const profile = await enabled.json();
+  assert.equal(profile.project, "Thread");
+  assert.equal(profile.runtime, "cloudflare_worker_pilot");
+  assert.equal(profile.source_of_truth, "shawnfra2013/Oden2-");
+  assert.equal(profile.capabilities.fixed_model_probe, "configured_not_verified");
+  assert.equal(profile.capabilities.self_modify, false);
+  assert.equal(profile.capabilities.task_execution, false);
+  assert.ok(!JSON.stringify(profile).includes(key));
+  assert.equal((await (await worker.fetch(req(), { ...env, THREAD_FREE_PILOT: "0" })).json())
+    .capabilities.fixed_model_probe, "disabled");
+  assert.equal((await (await worker.fetch(req(), { ...env, AI: {} })).json())
+    .capabilities.fixed_model_probe, "binding_missing");
+  assert.deepEqual(calls, []);
+});
