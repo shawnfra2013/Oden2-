@@ -1,6 +1,6 @@
-# Odin coding-agent entry point
+# Thread coding-agent entry point
 
-Read [Working with Odin](docs/WORK_WITH_ODIN.md) at the start of every session. Read [ODIN_WORKFLOW.md](ODIN_WORKFLOW.md) before editing. It defines the approved architecture, free-first model usage, review gates, and exactly what counts as verified.
+Read [Thread identity and compatibility](docs/PROJECT_IDENTITY.md) to distinguish the project, the AYN Odin 2 hardware, and the underlying model. Read [Working with Thread](docs/WORK_WITH_ODIN.md) at the start of every session. Read [ODIN_WORKFLOW.md](ODIN_WORKFLOW.md) before editing. It defines the approved architecture, free-first model usage, review gates, and exactly what counts as verified.
 
 The read-first guide is the session quickstart; do not substitute cached chat summaries for the current GitHub SHA, recent CI, approved issue, and matching private mailbox receipt. Use an authenticated GitHub action or existing allowlisted device request when possible instead of asking the operator to relay routine commands. No direct interactive Termux shell is assumed.
 

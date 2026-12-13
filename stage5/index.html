@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Odin AI Workstation</title>
+<title>Thread Workstation</title>
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<header><h1>ODIN</h1>
+<header><h1>THREAD</h1>
 <small>AI Workstation</small>
-<nav aria-label="Odin menu">
+<nav aria-label="Thread menu">
 <a href="#chat">AI Chat</a>
 <a href="#tasks-panel">Tasks</a>
 <a href="#system">System</a>
@@ -30,9 +30,9 @@
 </section>
 <section class="card" id="chat">
 <h2 data-odin-chat-heading>AI Chat</h2>
-<textarea id="message" maxlength="4000" placeholder="Ask Odin..."></textarea>
+<textarea id="message" maxlength="4000" placeholder="Ask Thread..."></textarea>
 <div id="localOptions" hidden>
-<details><summary>Look up Odin code</summary>
+<details><summary>Look up Thread code</summary>
 <label>Python function <input id="symbol" maxlength="80" placeholder="local_settings"></label>
 <button type="button" id="lookup">Find function</button>
 <p id="sourceStatus" role="status"></p><div id="sourceMatches"></div>
@@ -56,8 +56,8 @@
  <button type="button" id="readLocal">Read reply aloud</button>
  <button type="button" id="stopVoice">Stop voice</button>
  <p id="localToolsStatus" role="status"></p>
- <p>Save this link as a bookmark. Open a page, select text and activate the bookmark to copy an excerpt for Odin. You can also copy selected text directly.</p>
- <a id="clipBookmark">Clip for Odin</a></details>
+ <p>Save this link as a bookmark. Open a page, select text and activate the bookmark to copy an excerpt for Thread. You can also copy selected text directly.</p>
+ <a id="clipBookmark">Clip for Thread</a></details>
 </section>
 <section class="card" id="tasks-panel">
 <h2>Task Dashboard</h2>
@@ -76,7 +76,7 @@
 </section>
 <section class="card" id="session">
 <h2>Session Status</h2>
-<p class="muted">Completed turns are saved on Odin. Refresh this tab to continue the same conversation. Choose New chat to start another.</p>
+<p class="muted">Completed turns are saved on this workstation. Refresh this tab to continue the same conversation. Choose New chat to start another.</p>
 </section>
 </main>
 <script src="/app.js" defer></script>

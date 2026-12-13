@@ -1,12 +1,12 @@
-# Odin 2 — current operating guide
+# Thread — current operating guide
 
-**Every session: [Working with Odin — 60-second quickstart](docs/WORK_WITH_ODIN.md).** For supported environment and real device/phone acceptance boundaries, consult [Current Odin runtime](docs/ODIN_RUNTIME.md). Operational policy remains [ODIN_WORKFLOW.md](ODIN_WORKFLOW.md); a dated checkpoint is not current runtime proof.
+**Every session: [Working with Thread — 60-second quickstart](docs/WORK_WITH_ODIN.md).** For supported environment and real device/phone acceptance boundaries, consult [Current Odin runtime](docs/ODIN_RUNTIME.md). Operational policy remains [ODIN_WORKFLOW.md](ODIN_WORKFLOW.md); a dated checkpoint is not current runtime proof.
 
-Odin's local browser is the **Odin Local Workstation** (historical implementation path `stage5/`). The working communication path is the **private GitHub mailbox**; the optional iPhone viewer needs its own approved HTTPS origin and has not yet passed the cellular acceptance test.
+**Thread** is the software project, formerly called Odin. **AYN Odin 2** is the handheld hardware. The GitHub work bridge is the source-work route; the private mailbox is a separate optional route to the handheld. See the [name and compatibility map](docs/PROJECT_IDENTITY.md).
 
 | Need | Current document |
 | --- | --- |
-| Session start, roles, receipts, agentic coding and memory | [Working with Odin](docs/WORK_WITH_ODIN.md) |
+| Session start, roles, receipts, agentic coding and memory | [Working with Thread](docs/WORK_WITH_ODIN.md) |
 | Optional colorful Termux task and runner status | [Odin Terminal CLI](docs/ODIN_TERMINAL.md) |
 | What is actually in use | [Runtime](docs/ODIN_RUNTIME.md) |
 | Working agreement read by GitHub and Odin | [Odin Workflow](ODIN_WORKFLOW.md) |

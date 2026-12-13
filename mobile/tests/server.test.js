@@ -11,7 +11,7 @@ test("standalone phone server mounts the app, preserves private access and retir
   const base = "http://127.0.0.1:" + server.address().port;
   const html = await fetch(base + "/");
   assert.equal(html.status, 200);
-  assert.match(await html.text(), /Odin Control/);
+  assert.match(await html.text(), /Thread Control/);
   assert.equal((await fetch(base + "/app.js?v=test")).status, 200);
   assert.equal((await fetch(base + "/api/capabilities")).status, 200);
   for (const path of ["/api/relay", "/api/wake"]) {

@@ -1,10 +1,10 @@
-# Working with Odin 2 — read this first
+# Working with Thread — read this first
 
 **Purpose:** The single short operating entry point for ChatGPT, Codex, an authorized local Odin agent, and the operator. Read this before every new Odin work session. It describes **how to collaborate**; [ODIN_WORKFLOW.md](../ODIN_WORKFLOW.md) remains the canonical security and change-control policy, and [ODIN_RUNTIME.md](ODIN_RUNTIME.md) defines the supported runtime. Neither a guide nor an old receipt establishes a currently running device.
 
 ## 60-second startup checklist
 
-1. Read this guide, then [README](../README.md) and [AGENTS.md](../AGENTS.md). Consult the current [workflow](../ODIN_WORKFLOW.md), [runtime](ODIN_RUNTIME.md), [handoff](HANDOFF.md), [project-memory index](PROJECT_MEMORY.md), and [task board](TASK_BOARD.md) for the actual issue. Do not scan years of archived conversations before every routine task.
+1. Read this guide, the [project identity map](PROJECT_IDENTITY.md), [README](../README.md), and [AGENTS.md](../AGENTS.md). Consult the current [workflow](../ODIN_WORKFLOW.md), [runtime](ODIN_RUNTIME.md), [handoff](HANDOFF.md), [project-memory index](PROJECT_MEMORY.md), and [task board](TASK_BOARD.md) for the actual issue. Do not scan years of archived conversations before every routine task.
 2. Read **live** GitHub `shawnfra2013/Oden2-`: current `main` SHA, active issue/PR, latest PR head, exact-head CI, and unresolved review. A worktree, checkout, or cached model excerpt may be older.
 3. For device claims, inspect the authenticated private `Odin-private-bridge` outbox and the latest receipt-watch result. Match request ID, action, UTC time, status, and reported device revision. If no **fresh** matching receipt exists, state `UNVERIFIED` and avoid claiming Odin is online.
 4. Resume the existing approved task and evidence trail. Use the best available authorized execution path rather than creating new transport or asking the operator to copy commands unnecessarily.
@@ -17,7 +17,7 @@
 | **ChatGPT / connected GitHub tools** | Coordinate, read current source, propose/review scoped changes, submit bounded private requests, compare receipts, review CI and report evidence | A permanent shell, active device process, or unattended ChatGPT wake-up |
 | **GitHub Actions** | Run deterministic source checks, security scans, snapshot artifacts, event evidence, and approved fixed workflows | Autonomous reasoning, the physical Odin install, or a local model reply |
 | **Authorized coding agent / Codespaces** | In an **actually attached, operator-authorized** workspace, inspect an approved issue, branch, implement, run tests, create PR and publish source receipts | That a Codespace is already running, free forever, or connected to physical Termux |
-| **Odin (Termux)** | Run local worker, supported inference, offline tests and supervised services; poll the private inbox, validate the allowlist and return device receipts | Unrestricted remote shell access, current source SHA after a GitHub push, or spontaneous model self-training |
+| **Thread on AYN Odin 2 (Termux)** | Run local worker, supported inference, offline tests and supervised services; poll the private inbox, validate the allowlist and return device receipts | Unrestricted remote shell access, current source SHA after a GitHub push, or spontaneous model self-training |
 | **Operator** | Set scope and priorities; approve spending, security-sensitive changes, new permissions, physical rollouts and phone acceptance | Responsibility for manually relaying routine actions that tools can safely perform |
 
 Routine source inspection, GitHub PR edits, exact-head CI, and in-scope non-destructive tests can proceed under an already approved task. New infrastructure, paid models, sensitive credentials, physical changes, restart/migration and deployment require their separate gates.
