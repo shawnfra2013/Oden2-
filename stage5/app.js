@@ -127,7 +127,7 @@ function updateThreadReplyPose(character,phase){
   threadReplyPoseActive.canvas.remove();
   threadReplyPoseActive=null;
  }
- if(phase!=="reply"||!character?.hasAttribute("data-linked-sprite")||!threadReplyPoseData||
+ if(document.documentElement?.dataset.threadMascotMotion==="off"||phase!=="reply"||!character?.hasAttribute("data-linked-sprite")||!threadReplyPoseData||
     typeof createImageBitmap!=="function"||typeof matchMedia!=="function"||
     matchMedia("(prefers-reduced-motion: reduce)").matches)return;
  const sprite=character.querySelector(".thread-buddy-sprite");
