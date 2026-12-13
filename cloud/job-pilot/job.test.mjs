@@ -249,7 +249,7 @@ test("snapshot receipt publishing is separate, replay-safe and expires in place"
   } finally { j.close(); }
 });
 
-test("new failed observations win; late good ones cannot hide them", (t) => {
+test("a new pending or failed observation replaces green without erasing it", (t) => {
   const open = journal(t);
   const now = Date.parse("2026-12-13T10:00:00Z");
   const before = {
@@ -265,7 +265,16 @@ test("new failed observations win; late good ones cannot hide them", (t) => {
   const lateGood = { ...before, artifact_id: 45, observed_at_utc: "2026-12-13T09:15:00Z" };
   const a = "a".repeat(32), b = "b".repeat(32), c = "c".repeat(32), d = "d".repeat(32);
   let journalRef = open();
+  const pending = { ...before, status: "PENDING", reason: "exact_run_not_complete",
+    expected_main_revision: "c".repeat(40), artifact_id: 47, observed_at_utc: "2026-12-13T09:20:00Z" };
+  failed.expected_main_revision = pending.expected_main_revision;
   assert.equal(snapshotAction(journalRef.storage, "publish", a, before, now).status, "PASS");
+  const pendingId = "e".repeat(32);
+  assert.equal(snapshotAction(journalRef.storage, "publish", pendingId, pending, now).status, "PENDING");
+  const waiting = snapshotAction(journalRef.storage, "latest", "latest", null, now);
+  assert.equal(waiting.status, "PENDING");
+  assert.deepEqual(waiting.latest_observation, pending);
+  assert.deepEqual(waiting.last_good_receipt, before);
   assert.equal(snapshotAction(journalRef.storage, "publish", b, failed, now).status, "FAIL");
   assert.equal(snapshotAction(journalRef.storage, "publish", c, lateGood, now).status, "PASS");
   journalRef.close();
@@ -280,7 +289,8 @@ test("new failed observations win; late good ones cannot hide them", (t) => {
       { ...lateGood, observed_at_utc: failed.observed_at_utc }, now);
     assert.equal(conflict.reason, "snapshot_observation_time_conflict");
     assert.deepEqual(snapshotAction(journalRef.storage, "latest", "latest", null, now), result);
-    const newer = { ...before, artifact_id: 46, observed_at_utc: "2026-12-13T09:50:00Z" };
+    assert.equal(snapshotAction(journalRef.storage, "read", pendingId, null, now).status, "PENDING");
+    const newer = { ...before, expected_main_revision: pending.expected_main_revision, artifact_id: 46, observed_at_utc: "2026-12-13T09:50:00Z" };
     assert.equal(snapshotAction(journalRef.storage, "publish", d, newer, now).status, "PASS");
     const recovered = snapshotAction(journalRef.storage, "latest", "latest", null, now);
     assert.equal(recovered.status, "PASS");

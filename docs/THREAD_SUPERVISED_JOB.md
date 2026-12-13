@@ -71,7 +71,7 @@ slice.
 
 ### Optional private snapshot receipt path
 
-A narrowly scoped authenticated publisher can submit an exact PASS or FAIL receipt
+A narrowly scoped authenticated publisher can submit an exact PASS, FAIL, or PENDING receipt
 created by the Python GitHub verifier. `POST /snapshots/<id>` uses a separate
 publisher secret; the existing supervisor secret can only read that receipt
 at `GET /snapshots/<id>`. Both flags default off and the secrets must differ.
@@ -82,7 +82,9 @@ No arbitrary archive, GitHub credential, model prompt, or executable input
 is accepted by this Worker. Nothing here wires a live publisher yet.
 
 The protected `GET /snapshots/latest` view separates the latest observation
-from the last good receipt. Arrival order does not override observation time;
+from the last good receipt. A verified in-flight run is PENDING, not green;
+it leaves the last PASS visible as history only. Until a new observation is
+published, compare the shown revision with the intended revision. Arrival order does not override observation time;
 a late older pass cannot hide a newer failure. Conflicting same-time records
 are refused rather than guessed. Job IDs remain immutable. Earlier stage
 receipts remain readable by ID, but are not migrated into the current pointer.

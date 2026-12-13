@@ -14,7 +14,8 @@ export function normalizeReceipt(value) {
   } = value;
   if (Object.keys(value).length !== 9
       || !((status === "PASS" && reason === "exact_source_check_passed")
-        || (status === "FAIL" && reason === "exact_source_check_failed"))
+        || (status === "FAIL" && reason === "exact_source_check_failed")
+        || (status === "PENDING" && reason === "exact_run_not_complete"))
       || typeof run_url !== "string" || !gitRun.test(run_url)
       || typeof snapshot_run_url !== "string" || !gitRun.test(snapshot_run_url)
       || !Number.isSafeInteger(artifact_id) || artifact_id <= 0
