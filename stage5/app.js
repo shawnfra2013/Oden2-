@@ -146,6 +146,68 @@ el("send").addEventListener("click",async()=>{
   el("send").disabled=!aiReady;
  }
 });
+const THREAD_JOB_STATES = ["running","queued","blocked","failed","completed"];
+const THREAD_JOB_LABELS = {running:"Running",queued:"Queued",blocked:"Blocked",failed:"Failed",completed:"Completed"};
+const THREAD_JOB_ICONS = {running:"▶️",queued:"⏳",blocked:"⚠️",failed:"❌",completed:"✅"};
+function describeThreadFeed(feed){
+ if(feed?.state==="stale" && Number.isSafeInteger(feed.observed_at)){
+  const checked=new Date(feed.observed_at*1000).toLocaleString();
+  return {mood:"stale",status:"⏸️ Updates paused · Live counts unknown",checked:"Last checked "+checked,
+          ping:feed.receipt?"History only · Delivery not confirmed.":"No verified ping in the last snapshot.",
+          jobs:[],receipt:feed.receipt};
+ }
+ if(feed?.state!=="fresh") return {mood:"unavailable",status:"⚪ Feed unavailable · Live counts unknown",
+   ping:"No current ping evidence. Refresh status to check again.",jobs:[]};
+ const counts=feed.counts;
+ const checked=new Date(feed.observed_at*1000).toLocaleTimeString();
+ const summary=THREAD_JOB_STATES.filter(state=>counts[state]>0)
+   .map(state=>counts[state]+" "+state).join(" · ");
+ let next="No action shown for this snapshot.";
+ if(counts.blocked||counts.failed) next="Open the affected job’s run log if available.";
+ else if(counts.running||counts.queued) next="Watch for the next verified update.";
+ const ping=feed.receipt?"🔔 Ping receipt saved. Delivery not confirmed.":"No verified ping yet.";
+ const mood=["blocked","failed","running","queued","completed"].find(state=>counts[state]>0)||"empty";
+ return {mood,status:(THREAD_JOB_ICONS[mood]||"⚪")+" "+(summary||"No jobs in this feed"),checked:"Checked "+checked,
+         ping:ping+" "+next,jobs:[...feed.jobs].sort((left,right)=>
+           THREAD_JOB_STATES.indexOf(left.state)-THREAD_JOB_STATES.indexOf(right.state)),
+         receipt:feed.receipt};
+}
+function appendThreadRun(target,runId,label){
+ if(typeof runId!=="string"||!/^[1-9][0-9]{0,19}$/.test(runId)) return;
+ const log=document.createElement("a");
+ log.href="https://github.com/shawnfra2013/Thread-Private-Bridge/actions/runs/"+runId;
+ log.textContent=label;
+ log.target="_blank";
+ log.rel="noopener noreferrer";
+ target.append(" · ",log);
+}
+function renderThreadFeed(feed,status,list,ping){
+ const view=describeThreadFeed(feed);
+ const changed=status.dataset.mood!==view.mood;
+ status.dataset.mood=view.mood;
+ if(status.textContent!==view.status) status.textContent=view.status;
+ if(changed&&typeof status.animate==="function"&&typeof matchMedia==="function"
+    &&!matchMedia("(prefers-reduced-motion: reduce)").matches){
+  status.animate([{opacity:.7},{opacity:1}],{duration:200,easing:"ease-out"});
+ }
+ const meta=el("threadQueueMeta");
+ if(meta) meta.textContent=view.checked||"No current check recorded.";
+ list.replaceChildren();
+ if(ping.textContent!==view.ping) ping.textContent=view.ping;
+ if(view.receipt){
+  const when=new Date(view.receipt.at*1000).toLocaleString();
+  const receipt=document.createElement("li");
+  receipt.textContent="Saved receipt "+view.receipt.id+" · "+when;
+  appendThreadRun(receipt,view.receipt.run_id,"Receipt run");
+  list.append(receipt);
+ }
+ for(const job of view.jobs){
+  const item=document.createElement("li");
+  item.textContent=THREAD_JOB_LABELS[job.state]+" · Job "+job.id.slice(0,8);
+  appendThreadRun(item,job.run_id,"Run log");
+  list.append(item);
+ }
+}
 let refreshingThread = false;
 async function refreshThreadJobs(){
  const status=el("threadQueueStatus"), list=el("threadQueueJobs"), ping=el("threadPingActivity");
@@ -157,59 +219,9 @@ async function refreshThreadJobs(){
    body:"{}",signal:AbortSignal.timeout(4000)
   });
   if(!response.ok) throw Error("Feed unavailable");
-  const feed=await response.json();
-  list.replaceChildren();
-  ping.textContent="No current ping activity available.";
-  if(feed.state!=="fresh"){
-   if(feed.state==="stale"&&feed.observed_at){
-    const last=new Date(feed.observed_at*1000).toLocaleString();
-    status.textContent="Live job counts unknown · Last verified "+last;
-    if(feed.receipt){
-     const when=new Date(feed.receipt.at*1000).toLocaleString();
-     ping.textContent="Last verified receipt "+feed.receipt.id+" · "+when+" (history, not a live count)";
-     const log=document.createElement("a");
-     log.href="https://github.com/shawnfra2013/Thread-Private-Bridge/actions/runs/"+feed.receipt.run_id;
-     log.textContent="Run log";
-     log.target="_blank";
-     log.rel="noopener noreferrer";
-     ping.append(" · ",log);
-    }
-   }else{
-    status.textContent="Thread feed unavailable. Job counts are unknown.";
-   }
-   return;
-  }
-  const states=["queued","running","blocked","failed","completed"];
-  const checked=new Date(feed.observed_at*1000).toLocaleTimeString();
-  status.textContent=states.map(state=>state[0].toUpperCase()+state.slice(1)+": "+feed.counts[state]).join(" · ")+" · Checked "+checked;
-  if(feed.receipt){
-   const when=new Date(feed.receipt.at*1000).toLocaleString();
-   ping.textContent="GitHub Actions → Dev · FYI, no reply requested · Receipt "+feed.receipt.id+
-     " saved "+when+". Next: Dev checks whether the wake arrived.";
-  }else if(feed.counts.queued||feed.counts.running){
-   ping.textContent="No ping receipt yet. Next: GitHub finishes its checks. No reply requested.";
-  }else if(feed.counts.blocked){
-   ping.textContent="No verified ping receipt. Next: Dev checks the blocked run. No reply requested yet.";
-  }else{
-   ping.textContent="No verified ping receipt or outgoing ping plan in this feed.";
-  }
-  for(const job of feed.jobs){
-   const item=document.createElement("li");
-   item.textContent=job.state+" · "+job.id.slice(0,8);
-   if(job.run_id){
-    const log=document.createElement("a");
-    log.href="https://github.com/shawnfra2013/Thread-Private-Bridge/actions/runs/"+job.run_id;
-    log.textContent="Run log";
-    log.target="_blank";
-    log.rel="noopener noreferrer";
-    item.append(" · ",log);
-   }
-   list.append(item);
-  }
+  renderThreadFeed(await response.json(),status,list,ping);
  }catch{
-  list.replaceChildren();
-  ping.textContent="No current ping activity available.";
-  status.textContent="Thread feed unavailable. Job counts are unknown.";
+  renderThreadFeed(null,status,list,ping);
  }finally{refreshingThread=false;}
 }
 el("threadQueueRefresh")?.addEventListener("click",refreshThreadJobs);
