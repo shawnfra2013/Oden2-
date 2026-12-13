@@ -57,3 +57,14 @@ Before use, the caller must confirm this is the actual GitHub artifact for
 the expected snapshot workflow run; a self-declared JSON identity is not
 provenance. This change does not connect the cloud job to GitHub or change
 any Cloudflare route or schedule.
+
+The tested intake helper in `scripts/odin_project_snapshot.py` accepts archive
+bytes and metadata obtained from the authenticated GitHub connector. Pin both
+the snapshot producer revision and the independently observed target revision;
+they normally differ in a review-branch check. The helper requires a completed
+successful snapshot run in the expected repository and matches the archive
+checksum before reading the single bounded manifest. A reviewer must not treat
+JSON supplied by a model or browser as authenticated GitHub metadata. The
+intake report remains separate from the cloud job until a trusted caller is
+wired to the worker; no new public route or credential is required for this
+slice.

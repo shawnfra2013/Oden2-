@@ -1,10 +1,13 @@
 """Fixture tests; no real GitHub API or device requests."""
+import hashlib
 import json
 import tempfile
 import unittest
 from datetime import UTC, datetime, timedelta
+from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
+from zipfile import ZipFile
 
 from scripts import check_active_docs, odin_project_snapshot as snapshot
 
@@ -119,6 +122,57 @@ class SnapshotTests(unittest.TestCase):
                 evidence = snapshot.public_evidence(snapshot.collect(fetch, now))
                 self.assertEqual(evidence["source_run"]["id"], 43)
                 self.assertEqual(snapshot.evaluate_evidence(evidence, SHA, now=now)["status"], expected)
+
+    def test_intake_pins_the_producer_and_described_revision_separately(self):
+        now = datetime(2026, 11, 22, 22, tzinfo=UTC)
+        producer = "d" * 40
+        evidence = snapshot.public_evidence(snapshot.collect(self.fake, now))
+
+        def package(content):
+            out = BytesIO()
+            with ZipFile(out, "w") as archive:
+                archive.writestr("evidence-v1.json", content)
+            return out.getvalue()
+
+        def metadata(archive):
+            return {
+                "id": 7, "name": "odin-project-snapshot-draft", "expired": False,
+                "size_in_bytes": len(archive), "digest": "sha256:" + hashlib.sha256(archive).hexdigest(),
+                "workflow_run": {
+                    "id": 24, "head_sha": producer, "repository_id": 1414399089,
+                    "head_repository_id": 1414399089,
+                },
+            }
+
+        archive = package(json.dumps(evidence))
+        artifact = metadata(archive)
+        run = {"id": 24, "name": "Odin Project Snapshot", "status": "completed", "conclusion": "success"}
+
+        def verify(payload=archive, meta=artifact, source=run, intended=producer, current=SHA):
+            return snapshot.verify_snapshot_artifact(
+                payload, meta, source, producer_sha=intended, expected_main_sha=current, draft=True, now=now,
+            )
+
+        ok = verify()
+        self.assertEqual(ok["status"], "PASS")
+        self.assertEqual(ok["producer_revision"], producer)
+        self.assertEqual(ok["expected_main_revision"], SHA)
+        self.assertEqual(ok["snapshot_run_url"], "https://github.com/shawnfra2013/Oden2-/actions/runs/24")
+        self.assertEqual(ok["run_url"], "https://github.com/shawnfra2013/Oden2-/actions/runs/42")
+        self.assertEqual(verify(intended=SHA)["reason"], "artifact_provenance_mismatch")
+        self.assertEqual(verify(current=producer)["reason"], "revision_mismatch")
+        self.assertEqual(verify(meta={**artifact, "expired": True})["reason"], "wrong_or_expired_artifact")
+        self.assertEqual(
+            verify(meta={**artifact, "workflow_run": {**artifact["workflow_run"], "head_repository_id": 5}})["reason"],
+            "artifact_provenance_mismatch",
+        )
+        self.assertEqual(verify(source={**run, "conclusion": "failure"})["reason"], "artifact_provenance_mismatch")
+        different = bytes([archive[0] ^ 1]) + archive[1:]
+        self.assertEqual(verify(payload=different)["reason"], "archive_digest_mismatch")
+        oversized = package(" " * 16_385)
+        self.assertEqual(verify(payload=oversized, meta=metadata(oversized))["reason"], "missing_or_oversized_manifest")
+        duplicate = package(json.dumps(evidence)[:-1] + ', "revision": "' + producer + '"}')
+        self.assertEqual(verify(payload=duplicate, meta=metadata(duplicate))["reason"], "unreadable_manifest")
 
     def test_guard_rejects_obsolete_active_text_and_allows_archive(self):
         with tempfile.TemporaryDirectory() as tmp:

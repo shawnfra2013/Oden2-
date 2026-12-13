@@ -2,14 +2,19 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
 from datetime import UTC, datetime, timedelta
+from io import BytesIO
 from pathlib import Path
 from urllib.request import Request, urlopen
+from zipfile import BadZipFile, ZipFile
 
 REPOSITORY = "shawnfra2013/Oden2-"
+REPOSITORY_ID = 1414399089
+MAX_ARCHIVE_BYTES = 131_072
 API = "https://api.github.com/repos/" + REPOSITORY
 CHECKS = "Odin Checks"
 WORKFLOW = "odin-project-snapshot.yml"
@@ -151,6 +156,74 @@ def evaluate_evidence(evidence, expected_sha: str, *, now=None) -> dict:
     if run.get("conclusion") in ("failure", "cancelled", "timed_out", "startup_failure"):
         return {"status": "FAIL", "reason": "exact_source_check_failed", "run_url": link}
     return unverified("check_not_passed")
+
+
+def _unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate evidence key")
+        result[key] = value
+    return result
+
+
+def verify_snapshot_artifact(archive: bytes, artifact: dict, workflow_run: dict, *,
+                             producer_sha: str, expected_main_sha: str, draft=False,
+                             now=None) -> dict:
+    """Build an intake receipt from an already authenticated GitHub API read.
+
+    Metadata and run must come from the trusted connector, never from the
+    downloaded archive or model. producer_sha pins code that generated the
+    artifact; expected_main_sha independently pins the source it describes.
+    """
+    def unverified(reason):
+        return {"status": "UNVERIFIED", "reason": reason}
+
+    if (not isinstance(producer_sha, str) or not SHA.fullmatch(producer_sha)
+            or not isinstance(expected_main_sha, str) or not SHA.fullmatch(expected_main_sha)):
+        raise ValueError("Both expected revisions must be exact Git SHAs")
+
+    def valid_id(value):
+        return type(value) is int and 0 < value < 2**53
+
+    if not isinstance(artifact, dict) or not isinstance(workflow_run, dict):
+        return unverified("missing_artifact_metadata")
+    expected_name = "odin-project-snapshot-draft" if draft else "odin-project-snapshot"
+    if artifact.get("name") != expected_name or artifact.get("expired") is not False:
+        return unverified("wrong_or_expired_artifact")
+    run = artifact.get("workflow_run")
+    run_id, artifact_id = workflow_run.get("id"), artifact.get("id")
+    if (not valid_id(run_id) or not valid_id(artifact_id) or not isinstance(run, dict)
+            or run.get("id") != run_id or run.get("repository_id") != REPOSITORY_ID
+            or run.get("head_repository_id") != REPOSITORY_ID or run.get("head_sha") != producer_sha
+            or workflow_run.get("name") != "Odin Project Snapshot"
+            or workflow_run.get("status") != "completed" or workflow_run.get("conclusion") != "success"):
+        return unverified("artifact_provenance_mismatch")
+    if (not isinstance(archive, bytes) or not 0 < len(archive) <= MAX_ARCHIVE_BYTES
+            or artifact.get("size_in_bytes") != len(archive)):
+        return unverified("archive_size_mismatch")
+    digest = artifact.get("digest")
+    observed_digest = "sha256:" + hashlib.sha256(archive).hexdigest()
+    if digest != observed_digest:
+        return unverified("archive_digest_mismatch")
+    try:
+        with ZipFile(BytesIO(archive)) as bundle:
+            members = [entry for entry in bundle.infolist() if entry.filename == "evidence-v1.json"]
+            if len(members) != 1 or not 0 < members[0].file_size <= 16_384:
+                return unverified("missing_or_oversized_manifest")
+            with bundle.open(members[0]) as member:
+                raw = member.read(16_385)
+            if len(raw) != members[0].file_size:
+                return unverified("invalid_manifest_length")
+            evidence = json.loads(raw, object_pairs_hook=_unique_object)
+    except (BadZipFile, OSError, ValueError, RuntimeError):
+        return unverified("unreadable_manifest")
+    return {
+        **evaluate_evidence(evidence, expected_main_sha, now=now),
+        "snapshot_run_url": f"https://github.com/{REPOSITORY}/actions/runs/{run_id}",
+        "artifact_id": artifact_id, "artifact_digest": observed_digest, "producer_revision": producer_sha,
+        "expected_main_revision": expected_main_sha,
+    }
 
 
 def render_status(state: dict) -> str:
