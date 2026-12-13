@@ -56,7 +56,7 @@ def patch_frame(index, css, readiness, sprite=None):
     index = once(index, chat_anchor, buddy + "\n" + chat_anchor)
     anchor = ' <div class="sidebar-title">Activity</div>'
     index = once(index, anchor, anchor + "\n" + MARKUP)
-    index = once(index, 'href="/style.css"', 'href="/style.css?frame=9"')
+    index = once(index, 'href="/style.css"', 'href="/style.css?frame=10"')
     index = once(index, 'src="/readiness.js"', 'src="/readiness.js?frame=5"')
     readiness = once(readiness, " function render(s){", HANDLER + " function render(s){")
     readiness = once(readiness, "  assertSnapshot(s);\n  snapshot=s;",
@@ -69,7 +69,7 @@ def patch_frame(index, css, readiness, sprite=None):
         readiness = once(readiness, " function readinessReaction(s, labels){",
                          CLICK_ART_JS + " function readinessReaction(s, labels){")
         css += CLICK_ART_CSS
-    return index, css.rstrip() + "\n" + CSS, readiness
+    return index, css.rstrip() + "\n" + CSS + "\n@media(min-width:1100px) and (min-height:690px){\n .thread-framed .thread-buddy{max-height:clamp(10.5rem,24dvh,13rem)}\n .thread-framed .thread-buddy-sprite{width:168px;height:142px}\n}\n", readiness
 
 
 
