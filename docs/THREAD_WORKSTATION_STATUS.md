@@ -15,3 +15,5 @@ verify the originating job record and exact run before publishing. The one-shot 
 Acceptance: a real queued and running Thread job, a terminal receipt matched to
 its run, and a disconnected interval must each be observed from Workstation
 through the existing Samsung desktop icon after an authorized installation.
+
+The activity line identifies the verified GitHub bot receipt and recipient Dev, its time, whether a reply is needed, and the next check. A saved receipt is not proof a wake arrived. If no approved outgoing ping or verified receipt is present in the feed, the UI does not guess one. It does not automatically send or reply to pings.
