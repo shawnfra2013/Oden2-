@@ -136,6 +136,10 @@ with sync_playwright() as w:
     assert proposal["http_status"] == 200 and proposal["match"] and proposal["review"] == "pending"
     page.unroute("**/api/**")
     page.goto(f"http://127.0.0.1:{server.PORT}")
+    assert page.title() == "Thread Workstation"
+    assert page.get_by_role("heading", level=1, name="Thread", exact=True).is_visible()
+    assert page.get_by_role("navigation", name="Thread menu", exact=True).is_visible()
+    assert page.get_by_placeholder("Ask Thread...", exact=True).get_attribute("id") == "message"
     page.locator("summary", has_text="Device buttons").click()
     page.select_option("#buttonAction", "editor")
     page.click("#buttonBind")
@@ -186,7 +190,7 @@ with sync_playwright() as w:
     page.click("#forgetNote")
     page.reload()
     assert page.input_value("#note") == ""
-    page.locator("summary", has_text="Look up Odin code").click()
+    page.locator("summary", has_text="Look up Thread code").click()
     page.fill("#symbol", "local_settings")
     page.click("#lookup")
     page.locator("#sourceMatches button").first.click()
