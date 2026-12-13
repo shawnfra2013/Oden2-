@@ -1,12 +1,12 @@
-# Odin GitHub task board
+# Thread GitHub task board
 
-**GitHub Issues is the work queue.** Do not create a competing backlog in older stage documents. Each issue progresses **Planned → In progress → Tests passed → Device verified → Closed**, based on linked evidence. A completed GitHub test is not a physical Odin or iPhone verification.
+**GitHub Issues is the work queue.** Do not create a competing backlog in older stage documents. Each issue progresses **Planned → In progress → Tests passed → Device verified → Closed**, based on linked evidence. A completed GitHub test is not a physical Odin 2 or iPhone verification.
 
 ## Integrated priority list — 20 improvements
 
 **Single priority queue:** The fifteen originally approved feature items are all preserved in their existing relative order, with five new reliability/supervision safeguards from [parent proposal #96](https://github.com/shawnfra2013/Oden2-/issues/96) inserted where they reduce rework and risk. Ranking is by dependencies and practical usefulness, **not** by issue number. The five safeguards have their own issues #97–#101. No item below is authorized for unsupervised Codespaces startup, paid inference, live device modification or production deployment.
 
-**Important scope:** Finish the current two-way feedback source bridge, free GitHub automation and separate physical acceptance before autonomously scheduling the ranked queue. GitHub Issues is the authoritative work queue. **AI/GitHub can prepare code, review receipts and source CI evidence within approved task scope; the operator controls account spending, credential/permission changes, physical Odin updates and actual iPhone cellular tests.** An operator-only acceptance task is not permission for an agent to perform it.
+**Important scope:** Finish the current two-way feedback source bridge, free GitHub automation and separate physical acceptance before autonomously scheduling the ranked queue. GitHub Issues is the authoritative work queue. **AI/GitHub can prepare code, review receipts and source CI evidence within approved task scope; the operator controls account spending, credential/permission changes, physical Odin 2 updates and actual iPhone cellular tests.** An operator-only acceptance task is not permission for an agent to perform it.
 
 | Priority | GitHub issue / improvement | State | Implementation vs operator responsibility | Evidence to advance |
 | ---: | --- | --- | --- | --- |
@@ -25,7 +25,7 @@
 | 13 | [#88 — Verified backups & restore rehearsal](https://github.com/shawnfra2013/Oden2-/issues/88) | Planned | AI creates source tests; operator approves data handling | Checksums, retention, isolated restoration without private-data exposure |
 | 14 | [#89 — Safe update verification & rollback](https://github.com/shawnfra2013/Oden2-/issues/89) | Planned | AI builds source; operator authorizes real install/recovery | Exact SHA, post-update checks, pause on failure, no force reset |
 | 15 | [#90 — Hardware resource guardrails](https://github.com/shawnfra2013/Oden2-/issues/90) | Planned | AI builds source; operator checks actual device sensors | Bounded memory/storage/thermal/battery and UNVERIFIED missing data |
-| 16 | [#84 — Performance & battery baseline](https://github.com/shawnfra2013/Oden2-/issues/84) | Planned | AI develops test harness; operator performs physical run | Reproducible latency, energy and memory measurements on Odin |
+| 16 | [#84 — Performance & battery baseline](https://github.com/shawnfra2013/Oden2-/issues/84) | Planned | AI develops test harness; operator performs physical run | Reproducible latency, energy and memory measurements on Odin 2 |
 | 17 | [#83 — Offline work & reconciliation](https://github.com/shawnfra2013/Oden2-/issues/83) | Browser-side encrypted pending-ID resume and fixed failure states merged [#145](https://github.com/shawnfra2013/Oden2-/pull/145); actual offline edit reconciliation pending | AI/GitHub; operator approves live edits | Offline queue and UI edits, deterministic conflict/duplicate handling |
 | 18 | [#77 — Explicit offline/online model choice](https://github.com/shawnfra2013/Oden2-/issues/77) | Planned | AI builds UI; operator approves any paid provider | Local free default, no silent paid fallback, explicit cost guard |
 | 19 | [#76 — Private phone route + mailbox](https://github.com/shawnfra2013/Oden2-/issues/76) | Planned | AI builds code; operator approves network/security settings | Approved Tailscale HTTPS route and fresh matched private replies |
@@ -45,13 +45,13 @@
 | [#92 — Native Android 10 integration](https://github.com/shawnfra2013/Oden2-/issues/92) | Source merged in PR #93; device unverified | Read-only hooks inventory, permission matrix, then authorized companion/device tests |
 | [#94 — Two-way private review feedback](https://github.com/shawnfra2013/Oden2-/issues/94) | Source merged in PR #95; physical round-trip unverified | Receive/store/acknowledge private feedback, then separately prove read/action with #99 |
 | [#96 — Collaboration safeguards umbrella](https://github.com/shawnfra2013/Oden2-/issues/96) | Split into prioritized #97–#101 | Parent for the five additional safeguards; **not a 21st ranked task** |
-| [#148 — Colorful read-only Odin CLI runner/status](https://github.com/shawnfra2013/Oden2-/issues/148) | Terminal offline snapshot PHYSICAL PASS; protected legacy `ai` launcher/import regression PHYSICAL PASS; [#162](https://github.com/shawnfra2013/Oden2-/pull/162) one-action private Full Sweep `…000f` **DEVICE RESPONDED** 19:07:21Z with all four services/source/cwd/workstation PASS. `overall=FAIL` from one correctly retained expired historical ping `…000d`. | Keep receipt anomaly visible; optional mixed-case shell hook remains uninstalled, and one-click private workflow Full Sweep selector still pending. Phone/agent action separate. |
+| [#148 — Colorful read-only Thread CLI runner/status](https://github.com/shawnfra2013/Oden2-/issues/148) | Terminal offline snapshot PHYSICAL PASS; protected legacy `ai` launcher/import regression PHYSICAL PASS; [#162](https://github.com/shawnfra2013/Oden2-/pull/162) one-action private Full Sweep `…000f` **DEVICE RESPONDED** 19:07:21Z with all four services/source/cwd/workstation PASS. `overall=FAIL` from one correctly retained expired historical ping `…000d`. | Keep receipt anomaly visible; optional mixed-case shell hook remains uninstalled, and one-click private workflow Full Sweep selector still pending. Phone/agent action separate. |
 | [#122 — Source-backed local memory recall](https://github.com/shawnfra2013/Oden2-/issues/122) | Source merged in [#123](https://github.com/shawnfra2013/Oden2-/pull/123); physical recall unverified | Curated Git notes, no private content, exact local SHA; real Termux FTS5/inference acceptance needed |
 
 ## Current reliability-first delivery order (overlay, not a second task queue)
 
 1. **#71:** Canonical mailbox migration, post-restart ping and physical one-action Full Sweep now DEVICE VERIFIED. Retain historical expired ping as an audit FAIL and finish only remaining stale-status/reboot and phone/HTTPS acceptance gates.
-2. **#122:** Accept SQLite FTS5 recall on actual Odin using the reviewed source #123; demonstrate three accurate source-backed answers.
+2. **#122:** Accept SQLite FTS5 recall on actual Odin 2 using the reviewed source #123; demonstrate three accurate source-backed answers.
 3. **#86:** Accept the new private trace journal #126 plus prior mailbox audits and identify late, orphaned and failed request stages without private payloads.
 4. **#99:** Use the now-proven GitHub Actions event SHA artifact (#124, repair #125) to support meaningful Work PR reviews, then prove distinct feedback storage, authenticated local agent read and source change; no repetitive ping runs.
 5. **#98 / #87 / #88 / #101:** Finish the scoped task quality contract review, interruption/fault testing, backup integrity and bounded cost/stall control before running unattended coding for a full hour.

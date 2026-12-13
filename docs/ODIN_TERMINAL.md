@@ -1,4 +1,4 @@
-# Odin Terminal — colorful read-only CLI
+# Thread Terminal — colorful read-only CLI
 
 Issue [#148](https://github.com/shawnfra2013/Oden2-/issues/148). **Physical offline CLI and private one-action Full Sweep now accepted.** On November 23 the owner rendered `python -B -m scripts.odin_terminal --offline --plain` at SHA `fb5d219…` showing supervised services, canonical mailbox cwd PASS and queue 0/0. That mode intentionally displayed remote GitHub data as UNKNOWN/OFFLINE. After [#162](https://github.com/shawnfra2013/Oden2-/pull/162) merged at `e2c8db406959913388100682247e3403ff52786a`, the owner reported the same local checkout and mailbox PID 9135; remote request `b710202611231906400000000000000f` completed 19:07:21Z as a real `full_sweep` reply. The bounded sweep verified liveness/source consistency/canonical cwd/four services/queue/workstation, but its `overall=FAIL` correctly captures one expired earlier ping (not a failed sweep transport). The optional mixed-case `ai` Bash hook remains uninstalled/unverified. The existing private workflow UI's Full Sweep selection is a separate gate.
 
@@ -20,7 +20,7 @@ Optional source-side `bin/odin` supports `status`, `watch`, `chat`, and `preflig
 
 ## Existing `ai` orchestrator integration — opt-in, protected
 
-The November 10 Termux inventory identified `~/.local/bin/ai` as an **executable** launching the Odin orchestrator, **not** an alias. Current device `~/.bashrc` and executable bytes must be inspected during the approved rollout. [Issue #148](https://github.com/shawnfra2013/Oden2-/issues/148) adds an opt-in Bash hook for `ai`, `AI`, `Ai` and `aI`. **No-argument and unknown legacy arguments still call the unchanged original executable.** The new portal dispatches `status` and `watch` to the merged `bin/odin` / `scripts/odin_terminal.py`, and `local` to the existing offline chat CLI. Examples:
+The November 10 Termux inventory identified `~/.local/bin/ai` as an **executable** launching the Thread orchestrator, **not** an alias. Current device `~/.bashrc` and executable bytes must be inspected during the approved rollout. [Issue #148](https://github.com/shawnfra2013/Oden2-/issues/148) adds an opt-in Bash hook for `ai`, `AI`, `Ai` and `aI`. **No-argument and unknown legacy arguments still call the unchanged original executable.** The new portal dispatches `status` and `watch` to the merged `bin/odin` / `scripts/odin_terminal.py`, and `local` to the existing offline chat CLI. Examples:
 
 ```sh
 ai status --offline

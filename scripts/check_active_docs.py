@@ -1,4 +1,4 @@
-"""Fail CI if obsolete deployment instructions reappear in current Odin docs."""
+"""Fail CI if obsolete deployment instructions reappear in current Thread docs."""
 from __future__ import annotations
 
 import re
@@ -41,7 +41,7 @@ def check(root: Path = ROOT) -> list[str]:
                 line = content.count("\n", 0, match.start()) + 1
                 errors.append(f"{rel}:{line}: {name}")
     runtime = root / "docs/ODIN_RUNTIME.md"
-    if runtime.is_file() and "Odin Local Workstation" not in runtime.read_text(encoding="utf-8"):
+    if runtime.is_file() and "Thread Local Workstation" not in runtime.read_text(encoding="utf-8"):
         errors.append("Canonical runtime is missing the local workstation identity")
     return errors
 

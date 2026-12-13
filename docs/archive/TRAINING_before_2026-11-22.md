@@ -1,5 +1,8 @@
 # Offline candidate adapter training
 
+> Historical record: names, commands, and links reflect the date of the evidence. See [Thread naming history](../THREAD_NAMING.md) for current terminology.
+
+
 The handheld serves the quantized Qwen2.5-Coder-3B-Instruct GGUF. Use a separate training computer with the matching upstream Transformers-format safetensors checkpoint and its tokenizer. Check the upstream Qwen Research License for your use. The training process needs PyTorch, Transformers (4.x) and PEFT. The script uses float32 weights and one example per step. Provision memory for the base weights (about 12 GB for 3 billion float32 parameters), activations, the runtime and the adapter. GPU acceleration is optional. Use local storage for private examples.
 
 Keep two JSONL files. Each line has a question, the reviewed correct answer and a boolean approved field. Keep real user files, scraped websites and receipt text out of both files unless individually selected and reviewed. Put new tasks in the held-out file before training. A sample schema is `{"question":"...","answer":"...","approved":true}`.

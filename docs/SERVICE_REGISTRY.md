@@ -1,10 +1,10 @@
-# Odin service and port registry
+# Thread service and port registry
 
 The machine-readable source is [config/odin-services.json](../config/odin-services.json). The source validator checks its entries against tracked files, source port defaults, and current documentation. **Presence in GitHub does not imply a live Termux process**. To check live listeners, inspect the handheld's services and ports independently.
 
 | Tracked or configured component | Default listener | Source status |
 | --- | --- | --- |
-| Odin Local Workstation, internal `odin-stage5` | `127.0.0.1:8765` | Tracked Termux launcher |
+| Thread Local Workstation, internal `odin-stage5` | `127.0.0.1:8765` | Tracked Termux launcher |
 | Standalone Node phone viewer | `127.0.0.1:8780` | Optional loopback service; HTTPS route not verified |
 | Optional local model runtime | `127.0.0.1:18080` | Configured default, external process not guaranteed installed |
 | Git sync | None | Tracked runit launcher |

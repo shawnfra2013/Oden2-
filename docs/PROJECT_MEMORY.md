@@ -1,28 +1,28 @@
-# Odin project memory — source-backed index
+# Thread project memory — source-backed index
 
-**Source of truth:** GitHub repository `shawnfra2013/Oden2-`, with exact revision, task/PR and evidence links. This document is an entry point for **human or agent retrieval**; its presence in Git does **not** mean the local Odin model automatically ingests or remembers it.
+**Source of truth:** GitHub repository `shawnfra2013/Oden2-`, with exact revision, task/PR and evidence links. This document is an entry point for **human or agent retrieval**; its presence in Git does **not** mean the local Thread model automatically ingests or remembers it.
 
-**Latest verified canonical mailbox:** On November 23, 2026, the owner completed the guarded private-mailbox migration, preserving previous state. Fresh GitHub→Odin→GitHub receipts verified PID 9200, running canonical cwd, and a clean metadata audit. See [handoff](HANDOFF.md) and [private mailbox runbook](ODIN_GITHUB_BRIDGE.md). Migration is not an open TODO; model and phone acceptance remain separate.
+**Latest verified canonical mailbox:** On November 23, 2026, the owner completed the guarded private-mailbox migration, preserving previous state. Fresh GitHub→Thread→GitHub receipts verified PID 9200, running canonical cwd, and a clean metadata audit. See [handoff](HANDOFF.md) and [private mailbox runbook](ODIN_GITHUB_BRIDGE.md). Migration is not an open TODO; model and phone acceptance remain separate.
 
-**Session read-first document:** [Working with Odin](WORK_WITH_ODIN.md) defines the ChatGPT ↔ GitHub ↔ Odin communication procedure, role boundaries, Codespaces/CI delegation, and receipt meanings. Load the current GitHub revision at startup. The user may separately copy a short pointer into ChatGPT Project instructions; files committed to Git do not automatically edit Project settings or account memory.
+**Session read-first document:** [Working with Thread](WORK_WITH_ODIN.md) defines the ChatGPT ↔ GitHub ↔ Thread communication procedure, role boundaries, Codespaces/CI delegation, and receipt meanings. Load the current GitHub revision at startup. The user may separately copy a short pointer into ChatGPT Project instructions; files committed to Git do not automatically edit Project settings or account memory.
 
-## Read this first for an Odin work session
+## Read this first for an Thread work session
 
-Read [Working with Odin](WORK_WITH_ODIN.md) for responsibilities, private request and receipt handling, and the live verification order.
+Read [Working with Thread](WORK_WITH_ODIN.md) for responsibilities, private request and receipt handling, and the live verification order.
 
-1. [Working with Odin](WORK_WITH_ODIN.md): quickstart and persistent two-way workflow, followed by [latest verified collaboration checkpoint — 2026-11-23](audits/ODIN_VERIFIED_MEMORY_2026-11-23.md).
+1. [Working with Thread](WORK_WITH_ODIN.md): quickstart and persistent two-way workflow, followed by [latest verified collaboration checkpoint — 2026-11-23](audits/ODIN_VERIFIED_MEMORY_2026-11-23.md).
 2. [Current handoff](HANDOFF.md): approved resume plan and physical-device blockers.
 3. [Single prioritized task board](TASK_BOARD.md): task owners, acceptance and dependencies; do not create a competing backlog here.
 4. [Dated incident and trial log](audits/ODIN_COLLABORATION_TRIAL_2026-11-23.md): test history, failures, remedies and proof limitations.
-5. [Current runtime](ODIN_RUNTIME.md): supported environment and boundary between GitHub source, physical Odin and phone.
+5. [Current runtime](ODIN_RUNTIME.md): supported environment and boundary between GitHub source, physical Odin 2 and phone.
 
 ## New source-backed capabilities — five-upgrade checkpoint (November 23)
 
 Reviewed source PRs merged: [#143 ping receipt proof](https://github.com/shawnfra2013/Oden2-/pull/143), [#144 scoped coding-agent handoff](https://github.com/shawnfra2013/Oden2-/pull/144), [#135 event correlation](https://github.com/shawnfra2013/Oden2-/pull/135), [#138 fail-closed supervision summary](https://github.com/shawnfra2013/Oden2-/pull/138), [#146 claimed proof timeline](https://github.com/shawnfra2013/Oden2-/pull/146), [#136 bounded repair gate](https://github.com/shawnfra2013/Oden2-/pull/136), [#137 held-out coding comparison](https://github.com/shawnfra2013/Oden2-/pull/137) and [#145 encrypted phone pending-request recovery](https://github.com/shawnfra2013/Oden2-/pull/145). These implementations support auditing and future agentic work; they do not start a Codespace, retrieve private device state from CI, promote model weights or prove phone connectivity. See [current handoff](HANDOFF.md) for issue-by-issue physical acceptance and fresh receipt limits.
 
-## Current Odin terminal and Issue #71 diagnostic index
+## Current Thread terminal and Issue #71 diagnostic index
 
-[Odin Terminal](ODIN_TERMINAL.md) is the canonical colorful status/watch implementation, merged via [#149](https://github.com/shawnfra2013/Oden2-/pull/149). Its optional protected mixed-case `ai` portal was merged via [#153](https://github.com/shawnfra2013/Oden2-/pull/153), **not** installed in an observed physical shell; the historical `~/.local/bin/ai` executable must be preserved. [Private mailbox runbook](ODIN_GITHUB_BRIDGE.md) documents the read-only `mailbox_migration_preview` extension [#154](https://github.com/shawnfra2013/Oden2-/pull/154), which requires a newly loaded device revision before accepting a remote request. [Current handoff](HANDOFF.md) contains exact ping/audit receipt IDs and timestamps, the one verified live audit repair [#152](https://github.com/shawnfra2013/Oden2-/pull/152), and the still-unverified physical cwd/migration. No new communication repo, console daemon, secret or second dashboard was added.
+[Thread Terminal](ODIN_TERMINAL.md) is the canonical colorful status/watch implementation, merged via [#149](https://github.com/shawnfra2013/Oden2-/pull/149). Its optional protected mixed-case `ai` portal was merged via [#153](https://github.com/shawnfra2013/Oden2-/pull/153), **not** installed in an observed physical shell; the historical `~/.local/bin/ai` executable must be preserved. [Private mailbox runbook](ODIN_GITHUB_BRIDGE.md) documents the read-only `mailbox_migration_preview` extension [#154](https://github.com/shawnfra2013/Oden2-/pull/154), which requires a newly loaded device revision before accepting a remote request. [Current handoff](HANDOFF.md) contains exact ping/audit receipt IDs and timestamps, the one verified live audit repair [#152](https://github.com/shawnfra2013/Oden2-/pull/152), and the still-unverified physical cwd/migration. No new communication repo, console daemon, secret or second dashboard was added.
 
 ## What is and is not retained
 
@@ -43,7 +43,7 @@ The index is confined to ignored `state/project-memory/index.sqlite3`; it can be
 
 ## Coding improvement is separate from memory retrieval
 
-Odin now has a source-only supervised coding critique module, described in [coding and adapter training gates](ODIN_CODER_TRAINING.md). It reviews immutable isolated proposals and saves bounded, metadata-only static feedback for a human or authorized reviewer. Existing `scripts/train_adapter.py` can build a **candidate** Qwen2 LoRA adapter from explicitly approved examples, but neither this critique nor the Git memory index updates live model weights. The current handheld's model-training compatibility and measured unseen coding accuracy remain **UNVERIFIED**. Do not call repeated critique rounds 'self-training' until an approved dataset, separate candidate checkpoint, heldout functional coding benchmark and controlled device activation are evidenced.
+Thread now has a source-only supervised coding critique module, described in [coding and adapter training gates](ODIN_CODER_TRAINING.md). It reviews immutable isolated proposals and saves bounded, metadata-only static feedback for a human or authorized reviewer. Existing `scripts/train_adapter.py` can build a **candidate** Qwen2 LoRA adapter from explicitly approved examples, but neither this critique nor the Git memory index updates live model weights. The current handheld's model-training compatibility and measured unseen coding accuracy remain **UNVERIFIED**. Do not call repeated critique rounds 'self-training' until an approved dataset, separate candidate checkpoint, heldout functional coding benchmark and controlled device activation are evidenced.
 
 ## Memory update rules
 

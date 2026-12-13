@@ -2,7 +2,7 @@
 
 The existing private GitHub [mailbox workflow](https://github.com/shawnfra2013/Odin-private-bridge/actions/workflows/odin-private-mailbox.yml) already supplies a single manual `ping`. ChatGPT can also submit an allowlisted request through its authenticated GitHub connection. Neither method grants a shell.
 
-`scripts/odin_ping_verifier.py` independently evaluates a **local copy** of one private request and its matching reply; it never fetches GitHub data or calls Odin. Save private JSON only in authorized private storage and do not upload it to the public repository. Example:
+`scripts/odin_ping_verifier.py` independently evaluates a **local copy** of one private request and its matching reply; it never fetches GitHub data or calls Thread. Save private JSON only in authorized private storage and do not upload it to the public repository. Example:
 
 ```sh
 python -B scripts/odin_ping_verifier.py --request /private/request.json --receipt /private/response.json

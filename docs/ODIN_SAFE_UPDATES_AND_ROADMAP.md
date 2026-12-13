@@ -4,7 +4,7 @@ Current operation: [runtime](ODIN_RUNTIME.md). This page is the minimal active u
 
 The handheld's existing Git sync and opt-in CI-gated updater use GitHub `main`. They are not remote terminal access and do not silently approve device execution. A repository commit is not a device installation receipt.
 
-On the actual Odin, after reviewing a passing **push** workflow on the exact intended SHA, run:
+On the actual Odin 2, after reviewing a passing **push** workflow on the exact intended SHA, run:
 
 ```bash
 cd ~/odin-workspace || exit 1

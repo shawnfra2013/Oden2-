@@ -1,5 +1,8 @@
 # Browser-free GitHub ↔ Odin background bridge
 
+> Historical record: names, commands, and links reflect the date of the evidence. See [Thread naming history](../THREAD_NAMING.md) for current terminology.
+
+
 Use the [runtime guide](ODIN_RUNTIME.md) for the current transport and startup configuration. Older relay examples below are historical.
 
 For verified browser and device receipts, supported transports, repair status and release acceptance, see [the November 20 hardening record](STRUCTURE_HARDENING.md).

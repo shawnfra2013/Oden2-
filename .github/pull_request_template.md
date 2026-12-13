@@ -11,7 +11,7 @@ Link the GitHub issue. Describe the exact intended change and affected architect
 
 ## Device and phone evidence (do not claim from CI)
 
-- [ ] Physical Odin SHA and newly matched device receipt recorded, or marked **not verified**
+- [ ] Physical Thread SHA and newly matched device receipt recorded, or marked **not verified**
 - [ ] iPhone cellular acceptance recorded, or marked **not verified**
 - [ ] No private keys, pairing codes, messages, or personal IPs posted
 

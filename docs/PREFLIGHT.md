@@ -1,6 +1,6 @@
-# Odin preflight — explicit PASS / FAIL / UNVERIFIED
+# Thread preflight — explicit PASS / FAIL / UNVERIFIED
 
-This preflight is **read-only**. It never invokes an AI model, installs an update, restarts a daemon, writes GitHub data, or contacts the iPhone. It checks source assumptions separately from observations on Odin.
+This preflight is **read-only**. It never invokes an AI model, installs an update, restarts a daemon, writes GitHub data, or contacts the iPhone. It checks source assumptions separately from observations on Odin 2.
 
 ## Source CI (runs on every pull request and main push)
 
@@ -12,7 +12,7 @@ GitHub Actions uploads the dated, redacted JSON report as the `odin-source-prefl
 
 ## Device check after a reviewed installation
 
-On the actual Odin in Termux, inspect **without changing services**:
+On the actual Odin 2 in Termux, inspect **without changing services**:
 
 ```bash
 cd ~/odin-workspace || exit 1
@@ -27,7 +27,7 @@ The device mode checks available runit status for required private mailbox and G
 
 1. Review source CI for **the exact intended SHA**.
 2. If any source gate fails, do not merge or install; fix it in a review branch and rerun.
-3. After a passing reviewed release, the configured safe updater may pull the matching revision. The enabled/disabled auto-update preference is an Odin device setting; GitHub does not grant device access automatically.
+3. After a passing reviewed release, the configured safe updater may pull the matching revision. The enabled/disabled auto-update preference is an Odin 2 device setting; GitHub does not grant device access automatically.
 4. Confirm installed SHA, supervisor states, fresh request-bound mailbox evidence, local inference and actual iPhone Tailscale HTTPS acceptance.
 5. If a rollout fails, stop further rollout and preserve private state. Report the failed evidence and the **last verified source commit**. Revert a GitHub change through a new reviewed revert commit—never force-push or discard history. A physical device rollback is separately reviewed; don't run reset/delete/restart operations automatically.
 
