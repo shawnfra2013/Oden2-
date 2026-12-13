@@ -25,3 +25,8 @@ status. Check the persisted receipts against local expectations. Demonstrate
 rollback by disabling new requests and restoring the prior approved Worker
 version without deleting the Durable Object namespace. Tests in Node use
 on-disk SQLite but do not prove Cloudflare deployment, routing or rollback.
+
+Offline request-to-disk checks reopen the SQLite journal on each request,
+reject step two before step one, lose one reply after a commit, then replay
+both ordinals sixteen times each. A returned result for another job ID is
+UNVERIFIED. A local fake of the Durable Object binding is not hosted proof.

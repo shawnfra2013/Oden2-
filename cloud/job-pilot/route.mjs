@@ -25,6 +25,9 @@ export async function handle(req, env) {
   if (typeof env.THREAD_JOBS?.getByName !== "function") return block(503, "journal_binding_missing");
   try {
     const result = await env.THREAD_JOBS.getByName(id).invoke(action, id);
+    if (result !== null && result?.job_id !== id) {
+      return json(503, { status: "UNVERIFIED", reason: "journal_result_mismatch", job_id: id });
+    }
     return result === null ? block(404, "job_not_found")
       : json(result.blocked_reason ? 409 : 200, result);
   } catch {

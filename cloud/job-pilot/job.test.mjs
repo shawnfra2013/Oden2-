@@ -112,3 +112,66 @@ test("journal exception is explicit and redacted, never a claimed result", async
     status: "UNVERIFIED", reason: "journal_result_unavailable", job_id: id,
   });
 });
+
+test("request-to-disk recovery handles replays, disorder and a lost acknowledgment", async (t) => {
+  const open = journal(t);
+  let loseReply = false;
+  const env = { THREAD_JOB_PILOT: "1", THREAD_JOB_SECRET: secret, THREAD_JOBS: {
+    getByName(name) {
+      assert.equal(name, id);
+      return { async invoke(action, jobId) {
+        // Reopen the same database every time; no in-memory result can satisfy the test.
+        const j = open();
+        try {
+          const value = jobAction(j.storage, action, jobId);
+          if (loseReply && action === "advance:0") {
+            loseReply = false;
+            throw Error("discarded after durable commit");
+          }
+          return value;
+        } finally { j.close(); }
+      } };
+    },
+  } };
+  const request = (method, path = "") => handle(new Request("https://test.invalid/jobs/" + id + path, {
+    method, headers: { Authorization: "Bearer " + secret },
+  }), env);
+  const result = async (method, path, expected) => {
+    const response = await request(method, path);
+    assert.equal(response.status, expected);
+    return response.json();
+  };
+  assert.equal((await request("GET")).status, 404);
+  const started = await result("POST", "", 200);
+  assert.equal((await result("POST", "/advance/1", 409)).blocked_reason, "checkpoint_required");
+  assert.deepEqual(await result("GET", "", 200), started);
+
+  loseReply = true;
+  assert.equal((await result("POST", "/advance/0", 503)).status, "UNVERIFIED");
+  const saved = await result("GET", "", 200);
+  assert.equal(saved.state, "waiting");
+  assert.equal(saved.receipts.length, 1);
+  const historical = await Promise.all(Array.from({ length: 16 }, () => result("POST", "/advance/0", 200)));
+  for (const replay of historical) assert.deepEqual(replay, saved);
+
+  const endings = await Promise.all(Array.from({ length: 16 }, () => result("POST", "/advance/1", 200)));
+  const complete = endings[0];
+  assert.equal(complete.state, "done");
+  assert.deepEqual(complete.receipts.map((receipt) => receipt.id), [id + ":0", id + ":1"]);
+  assert.deepEqual(complete.receipts[0], saved.receipts[0]);
+  for (const replay of endings) assert.deepEqual(replay, complete);
+  assert.deepEqual(await result("GET", "", 200), complete);
+});
+
+test("a receipt returned for the wrong job never becomes a successful response", async () => {
+  const env = { THREAD_JOB_PILOT: "1", THREAD_JOB_SECRET: secret, THREAD_JOBS: {
+    getByName() { return { async invoke() { return { job_id: "b".repeat(32), state: "done" }; } }; },
+  } };
+  const response = await handle(new Request("https://test.invalid/jobs/" + id, {
+    headers: { Authorization: "Bearer " + secret },
+  }), env);
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), {
+    status: "UNVERIFIED", reason: "journal_result_mismatch", job_id: id,
+  });
+});
