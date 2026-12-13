@@ -102,6 +102,16 @@ async function refreshHealth(){
   checking=false;
  }
 }
+function workstationStatusContext(){
+ const allowedLocal=/^Local: (?:no verified check yet|check needs attention|[0-3] of 3 checks passed|[0-3] of 3 passed · Paused or pausing|checking (?:Runtime|Storage and CPU|Receipt integrity)|Resume to check (?:Runtime|Storage and CPU|Receipt integrity))$/u;
+ const allowedBridge=/^Bridge: (?:no fresh update|No jobs in this feed|(?:[1-9]|1[0-9]|20) (?:running|queued|blocked|failed|completed)(?: · (?:[1-9]|1[0-9]|20) (?:running|queued|blocked|failed|completed)){0,4})$/u;
+ const local=el("threadBuddyLocalSummary")?.textContent||"";
+ const bridge=el("threadBuddyBridgeSummary")?.textContent||"";
+ return "Workstation status from the last screen update, read-only:\n"+
+  (allowedLocal.test(local)?local:"Local: no verified check yet")+"\n"+
+  (allowedBridge.test(bridge)?bridge:"Bridge: no fresh update")+"\n"+
+  "A local check does not verify a bridge ping. Do not claim to start work or send notifications.";
+}
 el("send").addEventListener("click",async()=>{
  const message=el("message").value.trim();
  if(!message||sending||!aiReady||!activeProvider)return;
@@ -112,8 +122,10 @@ el("send").addEventListener("click",async()=>{
  try{
   const body={message,conversation_id:conversationId,expected_provider:activeProvider};
   if(!el("localOptions").hidden){
-   const reference=el("useNote").checked?el("note").value:"";
-   if(noteSize(reference)>1600)throw Error("Shorten the project excerpt.");
+   const note=el("useNote").checked?el("note").value:"";
+   const status=el("includeWorkstationStatus")?.checked?workstationStatusContext():"";
+   const reference=[note,status].filter(Boolean).join("\n\n");
+   if(noteSize(reference)>1600)throw Error("Shorten the project excerpt or uncheck Workstation status.");
    body.local_options={reference,quick:el("quick").checked};
   }
   const response=await fetch("/api/chat",{
@@ -134,6 +146,7 @@ el("send").addEventListener("click",async()=>{
    throw Error(result.error||"Request failed");
   }
   selectConversation(result.conversation_id);
+  if(el("includeWorkstationStatus"))el("includeWorkstationStatus").checked=false;
   el("answer").textContent=result.answer;
   el("chatStatus").textContent="Response received · Unverified · "+
    (result.persisted?"Saved":"Not saved")+" · "+(result.elapsed_ms/1000).toFixed(1)+" s";
