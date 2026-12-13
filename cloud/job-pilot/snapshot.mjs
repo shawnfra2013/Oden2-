@@ -12,7 +12,9 @@ export function normalizeReceipt(value) {
     status, reason, run_url, snapshot_run_url, artifact_id, artifact_digest,
     producer_revision, expected_main_revision, observed_at_utc,
   } = value;
-  if (Object.keys(value).length !== 9 || status !== "PASS" || reason !== "exact_source_check_passed"
+  if (Object.keys(value).length !== 9
+      || !((status === "PASS" && reason === "exact_source_check_passed")
+        || (status === "FAIL" && reason === "exact_source_check_failed"))
       || typeof run_url !== "string" || !gitRun.test(run_url)
       || typeof snapshot_run_url !== "string" || !gitRun.test(snapshot_run_url)
       || !Number.isSafeInteger(artifact_id) || artifact_id <= 0
@@ -33,13 +35,15 @@ function isCurrent(receipt, now) {
 
 export function initSnapshots(sql) {
   sql.exec("CREATE TABLE IF NOT EXISTS snapshot_receipts (id TEXT PRIMARY KEY, payload TEXT NOT NULL)");
+  sql.exec("CREATE TABLE IF NOT EXISTS snapshot_cursor (name TEXT PRIMARY KEY, id TEXT NOT NULL)");
 }
 
 export function snapshotAction(storage, action, id, value = null, now = Date.now()) {
-  if (!validId(id) || !["read", "publish"].includes(action)) throw new Error("invalid_action");
+  if (!(action === "latest" && id === "latest")
+      && !(validId(id) && ["read", "publish"].includes(action))) throw new Error("invalid_action");
   const { sql } = storage;
-  function read() {
-    const [row] = sql.exec("SELECT payload FROM snapshot_receipts WHERE id = ?", id).toArray();
+  function read(receiptId = id) {
+    const [row] = sql.exec("SELECT payload FROM snapshot_receipts WHERE id = ?", receiptId).toArray();
     if (!row) return null;
     const receipt = normalizeReceipt(JSON.parse(row.payload));
     if (!receipt) throw new Error("invalid_stored_receipt");
@@ -48,8 +52,34 @@ export function snapshotAction(storage, action, id, value = null, now = Date.now
   function view(receipt) {
     if (receipt === null) return null;
     return isCurrent(receipt, now)
-      ? { job_id: id, status: "PASS", receipt }
+      ? { job_id: id, status: receipt.status, receipt }
       : { job_id: id, status: "UNVERIFIED", reason: "stored_snapshot_stale", last_verified_receipt: receipt };
+  }
+  function pointer(name) {
+    return sql.exec("SELECT id FROM snapshot_cursor WHERE name = ?", name).toArray()[0]?.id ?? null;
+  }
+  function point(name) {
+    sql.exec("INSERT INTO snapshot_cursor (name,id) VALUES (?,?) ON CONFLICT(name) DO UPDATE SET id=excluded.id",
+      name, id);
+  }
+  function at(name) {
+    const key = pointer(name);
+    if (key === null) return null;
+    const record = read(key);
+    if (record === null) throw new Error("broken_snapshot_pointer");
+    return record;
+  }
+  if (action === "latest") {
+    return storage.transactionSync(() => {
+      const latest = at("latest");
+      if (!latest) return null;
+      const good = at("last_good");
+      return {
+        status: isCurrent(latest, now) ? latest.status : "UNVERIFIED",
+        reason: isCurrent(latest, now) ? latest.reason : "stored_snapshot_stale",
+        latest_observation: latest, last_good_receipt: good,
+      };
+    });
   }
   if (action === "read") return view(read());
   const receipt = normalizeReceipt(value);
@@ -61,7 +91,16 @@ export function snapshotAction(storage, action, id, value = null, now = Date.now
       return JSON.stringify(previous) === JSON.stringify(receipt)
         ? view(previous) : { status: "BLOCKED", reason: "snapshot_receipt_conflict", job_id: id };
     }
+    const latest = at("latest");
+    if (latest?.observed_at_utc === receipt.observed_at_utc) {
+      return { status: "BLOCKED", reason: "snapshot_observation_time_conflict", job_id: id };
+    }
+    const good = at("last_good");
     sql.exec("INSERT INTO snapshot_receipts (id,payload) VALUES (?,?)", id, JSON.stringify(receipt));
+    if (!latest || receipt.observed_at_utc > latest.observed_at_utc) point("latest");
+    if (receipt.status === "PASS" && (!good || receipt.observed_at_utc > good.observed_at_utc)) {
+      point("last_good");
+    }
     return view(receipt);
   });
 }

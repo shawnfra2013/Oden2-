@@ -38,6 +38,7 @@ async function handleSnapshot(req, env, id) {
   }
   if (!["GET", "POST"].includes(req.method)) return block(405, "method_not_allowed", { Allow: "GET, POST" });
   const writing = req.method === "POST";
+  if (id === "latest" && writing) return block(405, "method_not_allowed", { Allow: "GET" });
   const supplied = (req.headers.get("authorization") ?? "").match(/^Bearer (\S+)$/)?.[1] ?? "";
   if (!tokenPattern.test(supplied) || !(await matches(supplied, writing ? publisher : reader))) {
     return block(401, "authentication_required");
@@ -47,9 +48,14 @@ async function handleSnapshot(req, env, id) {
   if (!writing && !(await requestIsEmpty(req))) return block(400, "body_not_allowed");
   if (typeof env.THREAD_JOBS?.getByName !== "function") return block(503, "journal_binding_missing");
   try {
-    const result = await env.THREAD_JOBS.getByName("snapshot:" + id)
-      .snapshot(writing ? "publish" : "read", id, receipt);
+    const stream = env.THREAD_JOBS.getByName("snapshot:project");
+    let result = await stream.snapshot(writing ? "publish" : id === "latest" ? "latest" : "read", id, receipt);
+    // Retain read access for individually-scoped receipts from the earlier pilot.
+    if (result === null && !writing && id !== "latest") {
+      result = await env.THREAD_JOBS.getByName("snapshot:" + id).snapshot("read", id, null);
+    }
     if (result === null) return block(404, "snapshot_not_found");
+    if (id === "latest") return json(200, result);
     if (result.status === "BLOCKED" || (writing && result.reason === "snapshot_not_current")) {
       return json(409, result);
     }
@@ -63,7 +69,7 @@ async function handleSnapshot(req, env, id) {
 export async function handle(req, env) {
   const url = new URL(req.url);
   const [, jobs, id, suffix, ordinal, ...extra] = url.pathname.split("/");
-  if (jobs === "snapshots" && validId(id) && suffix === undefined && !url.search) {
+  if (jobs === "snapshots" && (validId(id) || id === "latest") && suffix === undefined && !url.search) {
     return handleSnapshot(req, env, id);
   }
   const secret = env.THREAD_JOB_SECRET;

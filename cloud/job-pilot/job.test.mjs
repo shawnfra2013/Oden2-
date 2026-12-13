@@ -227,7 +227,13 @@ test("snapshot receipt publishing is separate, replay-safe and expires in place"
   assert.equal(changed.status, 409);
   assert.equal((await changed.json()).reason, "snapshot_receipt_conflict");
   assert.deepEqual(await (await request("GET", secret)).json(), saved);
-  assert.ok(seen.every((name) => name === "snapshot:" + id));
+  assert.ok(seen.includes("snapshot:project"));
+  assert.ok(seen.every((name) => ["snapshot:project", "snapshot:" + id].includes(name)));
+  const current = await handle(new Request("https://test.invalid/snapshots/latest", {
+    headers: { Authorization: "Bearer " + secret },
+  }), env);
+  assert.equal(current.status, 200);
+  assert.deepEqual((await current.json()).latest_observation, evidence);
 
   const j = open();
   try {
@@ -237,4 +243,46 @@ test("snapshot receipt publishing is separate, replay-safe and expires in place"
     assert.equal(expired.reason, "stored_snapshot_stale");
     assert.deepEqual(expired.last_verified_receipt, evidence);
   } finally { j.close(); }
+});
+
+test("new failed observations win; late good ones cannot hide them", (t) => {
+  const open = journal(t);
+  const now = Date.parse("2026-12-13T10:00:00Z");
+  const before = {
+    status: "PASS", reason: "exact_source_check_passed",
+    run_url: "https://github.com/shawnfra2013/Oden2-/actions/runs/41",
+    snapshot_run_url: "https://github.com/shawnfra2013/Oden2-/actions/runs/42",
+    artifact_id: 43, artifact_digest: "sha256:" + "e".repeat(64),
+    producer_revision: "a".repeat(40), expected_main_revision: "b".repeat(40),
+    observed_at_utc: "2026-12-13T09:00:00Z",
+  };
+  const failed = { ...before, status: "FAIL", reason: "exact_source_check_failed",
+    artifact_id: 44, observed_at_utc: "2026-12-13T09:30:00Z" };
+  const lateGood = { ...before, artifact_id: 45, observed_at_utc: "2026-12-13T09:15:00Z" };
+  const a = "a".repeat(32), b = "b".repeat(32), c = "c".repeat(32), d = "d".repeat(32);
+  let journalRef = open();
+  assert.equal(snapshotAction(journalRef.storage, "publish", a, before, now).status, "PASS");
+  assert.equal(snapshotAction(journalRef.storage, "publish", b, failed, now).status, "FAIL");
+  assert.equal(snapshotAction(journalRef.storage, "publish", c, lateGood, now).status, "PASS");
+  journalRef.close();
+  journalRef = open();
+  try {
+    const result = snapshotAction(journalRef.storage, "latest", "latest", null, now);
+    assert.equal(result.status, "FAIL");
+    assert.deepEqual(result.latest_observation, failed);
+    assert.deepEqual(result.last_good_receipt, lateGood);
+    assert.deepEqual(snapshotAction(journalRef.storage, "read", a, null, now).receipt, before);
+    const conflict = snapshotAction(journalRef.storage, "publish", d,
+      { ...lateGood, observed_at_utc: failed.observed_at_utc }, now);
+    assert.equal(conflict.reason, "snapshot_observation_time_conflict");
+    assert.deepEqual(snapshotAction(journalRef.storage, "latest", "latest", null, now), result);
+    const newer = { ...before, artifact_id: 46, observed_at_utc: "2026-12-13T09:50:00Z" };
+    assert.equal(snapshotAction(journalRef.storage, "publish", d, newer, now).status, "PASS");
+    const recovered = snapshotAction(journalRef.storage, "latest", "latest", null, now);
+    assert.equal(recovered.status, "PASS");
+    assert.deepEqual(recovered.last_good_receipt, newer);
+    assert.deepEqual(snapshotAction(journalRef.storage, "read", b, null, now).receipt, failed);
+    assert.equal(snapshotAction(journalRef.storage, "latest", "latest", null, now + 37 * 3600000).status,
+      "UNVERIFIED");
+  } finally { journalRef.close(); }
 });

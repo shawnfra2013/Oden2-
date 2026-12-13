@@ -71,7 +71,7 @@ slice.
 
 ### Optional private snapshot receipt path
 
-A narrowly scoped authenticated publisher can submit a successful receipt
+A narrowly scoped authenticated publisher can submit an exact PASS or FAIL receipt
 created by the Python GitHub verifier. `POST /snapshots/<id>` uses a separate
 publisher secret; the existing supervisor secret can only read that receipt
 at `GET /snapshots/<id>`. Both flags default off and the secrets must differ.
@@ -80,3 +80,14 @@ return the original record; conflicting receipts require a new ID. A stale
 record stays visible as UNVERIFIED with the last verified receipt preserved.
 No arbitrary archive, GitHub credential, model prompt, or executable input
 is accepted by this Worker. Nothing here wires a live publisher yet.
+
+The protected `GET /snapshots/latest` view separates the latest observation
+from the last good receipt. Arrival order does not override observation time;
+a late older pass cannot hide a newer failure. Conflicting same-time records
+are refused rather than guessed. Job IDs remain immutable. Earlier stage
+receipts remain readable by ID, but are not migrated into the current pointer.
+
+**Staging recovery note:** after a credential change, Cloudflare rejected a
+version rollback because an older version had different secrets. Close routes
+first; if rollback is denied, upload the reviewed code with both flags off and
+the current bindings. Do not force a rollback or delete the journal.
