@@ -62,7 +62,7 @@ class ThreadFrameTests(unittest.TestCase):
                          + (127).to_bytes(3, "little") * 2)
         index, css, js = patch_frame(INDEX, "", READINESS, sprite=bytes(data))
         self.assertIn('aria-label="Nado and Tato: Thread status"', index)
-        self.assertIn("Nado &amp; Tato", index)
+        self.assertNotIn("<strong>Nado &amp; Tato</strong>", index)
         self.assertEqual(index.count('id="threadBuddyZoom"'), 1)
         self.assertIn('popover role="dialog" aria-labelledby="threadBuddyZoomTitle"', index)
         self.assertIn('popovertargetaction="hide"', index)
