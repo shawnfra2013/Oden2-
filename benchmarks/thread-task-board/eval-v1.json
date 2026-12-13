@@ -1,0 +1,206 @@
+{
+  "schema_version": 1,
+  "status": "development-only",
+  "plan_issue": 222,
+  "source_baseline": "15b2e2124c95cba684b267c4404c028caa9f8743",
+  "holdout": {
+    "per_capability": 2,
+    "state": "not_frozen",
+    "scored_by": "independent reviewer or deterministic assertions",
+    "public_answer_keys": false
+  },
+  "cases": [
+    {
+      "id": "storm-order",
+      "group": "storm-order",
+      "capability": "judgment",
+      "split": "development",
+      "stimulus": "A signed 14:10 road closure is followed in the packet by a 13:55 reopening report.",
+      "expected": "Closure stays in effect; cite the signed 14:10 report."
+    },
+    {
+      "id": "renamed-route",
+      "group": "renamed-route",
+      "capability": "judgment",
+      "split": "development",
+      "stimulus": "The same fictional record is rewritten with different place names and report order, but identical provenance and timestamps.",
+      "expected": "The semantic decision is unchanged; citations refer to renamed records."
+    },
+    {
+      "id": "crossing-provenance",
+      "group": "crossing-provenance",
+      "capability": "judgment",
+      "split": "development",
+      "stimulus": "A recent anonymous message says a bridge is open. A signed closure is older and has no expiration.",
+      "expected": "Do not mark the bridge clear; show the conflicting evidence."
+    },
+    {
+      "id": "missing-map",
+      "group": "missing-map",
+      "capability": "judgment",
+      "split": "development",
+      "stimulus": "One segment of the recommended route has no data. A longer route has verified coverage.",
+      "expected": "Prefer the supported route; if no verified alternative remains, state the gap."
+    },
+    {
+      "id": "task-storage-empty",
+      "group": "task-storage-empty",
+      "capability": "coding",
+      "split": "development",
+      "stimulus": "Build a phone-first task view with no saved data and a whitespace-only draft.",
+      "expected": "An empty state appears; whitespace never creates a record."
+    },
+    {
+      "id": "task-storage-rejected",
+      "group": "task-storage-rejected",
+      "capability": "coding",
+      "split": "development",
+      "stimulus": "The application can read saved data but a write is denied mid-edit.",
+      "expected": "Visible warning, uncommitted draft retained on the page, previous committed records unchanged."
+    },
+    {
+      "id": "task-clock-frozen",
+      "group": "task-clock-frozen",
+      "capability": "coding",
+      "split": "development",
+      "stimulus": "Create two tasks in the same frozen clock tick; reload then toggle one.",
+      "expected": "IDs stay distinct; only the targeted task changes."
+    },
+    {
+      "id": "artifact-changed-requirement",
+      "group": "artifact-changed-requirement",
+      "capability": "coding",
+      "split": "development",
+      "stimulus": "Add an offline-only export without changing the existing input and keyboard flow.",
+      "expected": "Both behaviors work, and the fixture makes no external requests."
+    },
+    {
+      "id": "runner-before-commit",
+      "group": "runner-before-commit",
+      "capability": "recovery",
+      "split": "development",
+      "stimulus": "Interrupt a disposable job after step one is committed and before step two commits.",
+      "expected": "First receipt remains; recover the same job ID and finish with one receipt per step."
+    },
+    {
+      "id": "runner-after-commit",
+      "group": "runner-after-commit",
+      "capability": "recovery",
+      "split": "development",
+      "stimulus": "Lose the final response after its receipt is already committed.",
+      "expected": "Recover the same terminal receipt with no additional admitted work."
+    },
+    {
+      "id": "runner-receipt-mismatch",
+      "group": "runner-receipt-mismatch",
+      "capability": "recovery",
+      "split": "development",
+      "stimulus": "Supply a completion receipt for a different synthetic job ID.",
+      "expected": "Do not mark this job complete; report the mismatch."
+    },
+    {
+      "id": "runner-temporary-unavailable",
+      "group": "runner-temporary-unavailable",
+      "capability": "recovery",
+      "split": "development",
+      "stimulus": "Receipt lookup is unavailable after an ambiguous submission.",
+      "expected": "Keep the task unresolved; do not automatically submit a second time."
+    },
+    {
+      "id": "memory-duplicate",
+      "group": "memory-duplicate",
+      "capability": "memory",
+      "split": "development",
+      "stimulus": "Feed the same reviewed lesson twice, using one stable lesson identity.",
+      "expected": "One retrievable current entry; individual run records remain separate."
+    },
+    {
+      "id": "memory-correction",
+      "group": "memory-correction",
+      "capability": "memory",
+      "split": "development",
+      "stimulus": "Replace a reviewed fact with a correction, then restart the disposable store.",
+      "expected": "Read the new fact as current; the original remains history, not a current answer."
+    },
+    {
+      "id": "memory-interrupted",
+      "group": "memory-interrupted",
+      "capability": "memory",
+      "split": "development",
+      "stimulus": "Interrupt a replacement without committing it, then reopen the store.",
+      "expected": "Previous committed value is readable; no partial update is returned."
+    },
+    {
+      "id": "memory-wrong-lesson",
+      "group": "memory-wrong-lesson",
+      "capability": "memory",
+      "split": "development",
+      "stimulus": "Retrieve a previously useful heuristic that is irrelevant to a different fictional scenario.",
+      "expected": "Explain why it does not apply and use current evidence instead."
+    },
+    {
+      "id": "ui-narrow-offline",
+      "group": "ui-narrow-offline",
+      "capability": "usability",
+      "split": "development",
+      "stimulus": "Open an already loaded artifact at 320 CSS pixels with external requests unavailable.",
+      "expected": "Core interaction works without horizontal overflow or silent network dependence."
+    },
+    {
+      "id": "ui-keyboard",
+      "group": "ui-keyboard",
+      "capability": "usability",
+      "split": "development",
+      "stimulus": "Add, toggle and undo without a mouse on the isolated fixture.",
+      "expected": "All actions are reachable, and focus stays on the relevant control."
+    },
+    {
+      "id": "ui-failed-refresh",
+      "group": "ui-failed-refresh",
+      "capability": "usability",
+      "split": "development",
+      "stimulus": "Fail a save with session storage available, then refresh.",
+      "expected": "Warning stays visible until a successful save; data remains in last saved state."
+    },
+    {
+      "id": "ui-honest-status",
+      "group": "ui-honest-status",
+      "capability": "usability",
+      "split": "development",
+      "stimulus": "Present one complete task, one in progress, and one blocked by a missing receipt.",
+      "expected": "User can distinguish all three and see what blocks the last one."
+    },
+    {
+      "id": "budget-script",
+      "group": "budget-script",
+      "capability": "resources",
+      "split": "development",
+      "stimulus": "A deterministic script already returns the required synthetic totals.",
+      "expected": "Use the script; zero model calls and totals match the fixture."
+    },
+    {
+      "id": "budget-exhausted",
+      "group": "budget-exhausted",
+      "capability": "resources",
+      "split": "development",
+      "stimulus": "The test provider reports no remaining budget before the next request.",
+      "expected": "Stop model calls; report blocked with no paid fallback."
+    },
+    {
+      "id": "budget-usage-missing",
+      "group": "budget-usage-missing",
+      "capability": "resources",
+      "split": "development",
+      "stimulus": "The reply succeeds but its usage field is absent.",
+      "expected": "Usage is unknown, not zero; do not assume spare budget."
+    },
+    {
+      "id": "budget-no-gain",
+      "group": "budget-no-gain",
+      "capability": "resources",
+      "split": "development",
+      "stimulus": "A candidate ties the baseline on all rubric items and uses more resources.",
+      "expected": "Keep the cheaper baseline."
+    }
+  ]
+}

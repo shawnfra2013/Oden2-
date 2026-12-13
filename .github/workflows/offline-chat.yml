@@ -18,3 +18,28 @@ jobs:
       - run: python tests/browser_encrypted_chat.py
         env:
           ODIN_TEST_CHROMIUM: /usr/bin/google-chrome
+      - run: python tests/browser_thread_task_board.py
+        env:
+          ODIN_TEST_CHROMIUM: /usr/bin/google-chrome
+      - name: Benchmark corrupted storage recovery
+        run: python tests/browser_thread_task_board.py --corrupt-storage
+        env:
+          ODIN_TEST_CHROMIUM: /usr/bin/google-chrome
+      - name: Benchmark simultaneous task IDs
+        run: python tests/browser_thread_task_board.py --same-timestamp
+        env:
+          ODIN_TEST_CHROMIUM: /usr/bin/google-chrome
+      - name: Benchmark mixed saved records
+        run: python tests/browser_thread_task_board.py --mixed-storage
+        env:
+          ODIN_TEST_CHROMIUM: /usr/bin/google-chrome
+      - name: Benchmark smallest phone and desktop layouts
+        run: |
+          THREAD_BOARD_WIDTH=320 python tests/browser_thread_task_board.py
+          THREAD_BOARD_WIDTH=1280 python tests/browser_thread_task_board.py
+        env:
+          ODIN_TEST_CHROMIUM: /usr/bin/google-chrome
+      - name: Benchmark save failure and keyboard focus
+        run: python tests/browser_thread_task_board.py --failed-save
+        env:
+          ODIN_TEST_CHROMIUM: /usr/bin/google-chrome

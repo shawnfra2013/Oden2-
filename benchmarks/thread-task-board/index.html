@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Task Board</title>
+    <style>
+        :root {
+            --bg: #ffffff;
+            --text: #1a1a1a;
+            --primary: #0066cc;
+            --border: #cccccc;
+            --error: #d32f2f;
+            --success: #2e7d32;
+            --gray: #f4f4f4;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: system-ui, -apple-system, sans-serif;
+            line-height: 1.5;
+            margin: 0;
+            padding: 1rem;
+            background-color: var(--bg);
+            color: var(--text);
+            display: flex;
+            justify-content: center;
+        }
+
+        main {
+            width: 100%;
+            max-width: 390px;
+        }
+
+        h1 {
+            font-size: 1.5rem;
+            margin-bottom: 1.5rem;
+        }
+
+        form {
+            display: flex;
+            flex-direction: column;
+            gap: 0.75rem;
+            margin-bottom: 2rem;
+        }
+
+        .field-group {
+            display: flex;
+            flex-direction: column;
+            gap: 0.25rem;
+        }
+
+        label {
+            font-weight: 600;
+            font-size: 0.9rem;
+        }
+
+        input[type="text"] {
+            padding: 0.75rem;
+            border: 2px solid var(--border);
+            border-radius: 4px;
+            font-size: 1rem;
+            width: 100%;
+        }
+
+        input[type="text"]:focus {
+            outline: 3px solid var(--primary);
+            border-color: transparent;
+        }
+
+        button {
+            padding: 0.75rem;
+            font-weight: 600;
+            cursor: pointer;
+            border-radius: 4px;
+            border: none;
+            font-size: 1rem;
+        }
+
+        #add-btn {
+            background-color: var(--primary);
+            color: white;
+        }
+
+        #add-btn:active {
+            opacity: 0.8;
+        }
+
+        #clear-completed {
+            background-color: var(--gray);
+            color: var(--text);
+            width: 100%;
+            margin-top: 1rem;
+            border: 1px solid var(--border);
+        }
+
+        #clear-completed:focus {
+            outline: 3px solid var(--primary);
+        }
+
+        ul {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+        }
+
+        .task-item {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            padding: 0.75rem;
+            border-bottom: 1px solid var(--gray);
+        }
+
+        .task-item input[type="checkbox"] {
+            width: 1.25rem;
+            height: 1.25rem;
+            cursor: pointer;
+        }
+
+        .task-text {
+            flex-grow: 1;
+            word-break: break-word;
+        }
+
+        .completed .task-text {
+            text-decoration: line-through;
+            color: #666;
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 2rem 0;
+            color: #666;
+            font-style: italic;
+        }
+
+        #save-error { color: var(--error); }
+
+        .sr-only {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            padding: 0;
+            margin: -1px;
+            overflow: hidden;
+            clip: rect(0, 0, 0, 0);
+            border: 0;
+        }
+    </style>
+</head>
+<body>
+
+<main>
+    <h1>Task Board</h1>
+
+    <form id="task-form">
+        <div class="field-group">
+            <label for="task-name">Task name</label>
+            <input type="text" id="task-name" placeholder="e.g. Buy milk" required>
+        </div>
+        <button type="submit" id="add-btn">Add task</button>
+    </form>
+
+    <p id="save-error" hidden></p>
+    <div id="status-region" class="sr-only" aria-live="polite"></div>
+
+    <ul id="task-list"></ul>
+
+    <button id="clear-completed">Clear completed</button>
+</main>
+
+<script>
+    (function() {
+        const form = document.getElementById('task-form');
+        const input = document.getElementById('task-name');
+        const list = document.getElementById('task-list');
+        const clearBtn = document.getElementById('clear-completed');
+        const statusRegion = document.getElementById('status-region');
+        const saveError = document.getElementById('save-error');
+        const failedSaveKey = 'thread-task-board:unsaved-warning';
+
+        let tasks = (() => { try { const data = JSON.parse(localStorage.getItem('tasks_data')); return Array.isArray(data) ? data.filter(t => typeof t?.id === 'string' && typeof t?.text === 'string' && typeof t?.completed === 'boolean') : []; } catch (e) { return []; } })();
+
+        function showSaveWarning() {
+            saveError.textContent = 'Could not save. Your last saved tasks are unchanged.';
+            saveError.hidden = false;
+            updateStatus(saveError.textContent);
+        }
+
+        function persistWarning(failed) {
+            try {
+                if (failed) sessionStorage.setItem(failedSaveKey, '1');
+                else sessionStorage.removeItem(failedSaveKey);
+            } catch {
+                // If both stores are unavailable, the visible warning still stays on this page.
+            }
+        }
+
+        function restoreWarning() {
+            try {
+                if (sessionStorage.getItem(failedSaveKey) === '1') showSaveWarning();
+            } catch {
+                // Do not prevent the board loading when session storage is unavailable.
+            }
+        }
+
+        function commit(nextTasks, message) {
+            try {
+                localStorage.setItem('tasks_data', JSON.stringify(nextTasks));
+            } catch {
+                showSaveWarning();
+                persistWarning(true);
+                return false;
+            }
+            tasks = nextTasks;
+            saveError.hidden = true;
+            saveError.textContent = '';
+            persistWarning(false);
+            render();
+            updateStatus(message);
+            return true;
+        }
+
+        function updateStatus(msg) {
+            statusRegion.textContent = msg;
+        }
+
+        function render() {
+            list.innerHTML = '';
+            
+            if (tasks.length === 0) {
+                const li = document.createElement('li');
+                li.className = 'empty-state';
+                li.textContent = 'No tasks yet.';
+                list.appendChild(li);
+                updateStatus('The board is currently empty.');
+            } else {
+                updateStatus(`${tasks.length} tasks in list.`);
+                tasks.forEach((task, index) => {
+                    const li = document.createElement('li');
+                    li.className = `task-item ${task.completed ? 'completed' : ''}`;
+                    li.setAttribute('data-testid', 'task-row');
+
+                    const checkbox = document.createElement('input');
+                    checkbox.type = 'checkbox';
+                    checkbox.id = `check-${task.id}`;
+                    checkbox.checked = task.completed;
+                    checkbox.addEventListener('change', () => {
+                        const wasFocused = document.activeElement === checkbox;
+                        if (!toggleTask(task.id)) {
+                            checkbox.checked = task.completed;
+                        } else if (wasFocused) {
+                            document.getElementById(checkbox.id)?.focus({ preventScroll: true });
+                        }
+                    });
+
+                    const label = document.createElement('label');
+                    label.htmlFor = `check-${task.id}`;
+                    label.className = 'task-text';
+                    label.textContent = task.text;
+
+                    li.appendChild(checkbox);
+                    li.appendChild(label);
+                    list.appendChild(li);
+                });
+            }
+        }
+
+        function nextTaskId() {
+            const used = new Set(tasks.map(task => task.id));
+            for (let n = 1; n <= used.size + 1; n++) {
+                const id = `task-${n}`;
+                if (!used.has(id)) return id;
+            }
+            throw new Error('Unable to allocate task ID');
+        }
+
+        function addTask(text) {
+            const trimmed = text.trim();
+            if (!trimmed) return false;
+
+            const newTask = {
+                id: nextTaskId(),
+                text: trimmed,
+                completed: false
+            };
+
+            return commit([...tasks, newTask], `Added task: ${trimmed}`);
+        }
+
+        function toggleTask(id) {
+            const nextTasks = tasks.map(t => {
+                if (t.id === id) {
+                    return { ...t, completed: !t.completed };
+                }
+                return t;
+            });
+            return commit(nextTasks, 'Task updated.');
+        }
+
+        function clearCompleted() {
+            const nextTasks = tasks.filter(t => !t.completed);
+            if (nextTasks.length !== tasks.length) commit(nextTasks, 'Completed tasks cleared.');
+        }
+
+        form.addEventListener('submit', (e) => {
+            e.preventDefault();
+            if (addTask(input.value)) input.value = '';
+            input.focus();
+        });
+
+        clearBtn.addEventListener('click', clearCompleted);
+
+        // Initial Load
+        render();
+        restoreWarning();
+    })();
+</script>
+
+</body>
+</html>
