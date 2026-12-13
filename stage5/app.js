@@ -86,9 +86,9 @@ async function refreshHealth(){
   el("send").disabled=sending||!aiReady;
   if(!sending)el("chatStatus").textContent=({
     configured_not_tested:"Model configured. Send a message to check inference.",
-    ai_disabled:"AI is disabled on Odin.",
-    credential_missing:"The selected provider needs a credential on Odin.",
-    model_missing:"The selected model needs configuration on Odin.",
+    ai_disabled:"AI is disabled in Thread Workstation.",
+    credential_missing:"The selected provider needs a credential in Thread Workstation.",
+    model_missing:"The selected model needs configuration in Thread Workstation.",
     invalid_provider:"The configured AI provider is unsupported."
   }[health.ai_reason] || "Model status unavailable.");
  }catch(e){
@@ -239,9 +239,9 @@ async function watchDisconnectTest(){
   while(panel.open){
    try{
     const r=await getJSON("/api/disconnect-test");
-    let text="Waiting for /ping-disconnect-test in the private Odin Device Inbox.";
+    let text="Waiting for /ping-disconnect-test in the private Odin 2 Device Inbox.";
     if(r.state==="sent")text="Delivered. Attempts: "+r.attempts+". Failed deliveries: "+r.failures+".";
-    else if(r.seconds>0)text="Reply saved. Turn Odin Wi-Fi OFF now. Delivery unlocks in "+r.seconds+" seconds.";
+    else if(r.seconds>0)text="Reply saved. Turn Odin 2 Wi-Fi OFF now. Delivery unlocks in "+r.seconds+" seconds.";
     else if(r.failures>0)text="Failed delivery recorded. Turn Wi-Fi ON now.";
     else if(r.id)text="Waiting for the first delivery attempt. Keep Wi-Fi off.";
     el("disconnectStatus").textContent=text+(r.id?" Request "+r.id.slice(-8):"");
