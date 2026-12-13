@@ -1,0 +1,52 @@
+"""Pure patch for the Samsung chat-first overlay, not the classic index."""
+import argparse
+from pathlib import Path
+
+CSS = "\n/* Thread framed Workstation overlay */\nhtml:has(>body.thread-framed){height:100%;overflow:hidden}\nbody.thread-framed{height:100vh;height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr);overflow:hidden}\n.thread-framed .workspace,.thread-framed .chat{min-height:0;overflow:hidden}\n.thread-framed .chat-thread{min-height:0;overflow:auto;overscroll-behavior:contain}\n.thread-framed .compose-area{min-width:0;max-height:min(36dvh,18rem);overflow:auto;overscroll-behavior:contain}\n.thread-framed :is(.session-sidebar,.activity-sidebar){min-height:0;overflow:auto;overscroll-behavior:contain}\n.thread-progress{padding:.55rem .65rem;margin:0 0 .55rem;border:1px solid var(--line);border-radius:.65rem;font-size:.82rem}\n.thread-progress[hidden]{display:none}\n.thread-progress label{display:flex;justify-content:space-between;gap:.4rem;align-items:baseline;flex-wrap:wrap}\n.thread-progress progress{display:block;width:100%;height:.45rem;margin-top:.25rem;accent-color:var(--accent)}\n@media(max-width:820px){\n .thread-framed .workspace{grid-template-rows:auto minmax(0,1fr) minmax(2.75rem,min(22dvh,9rem))}\n .thread-framed .session-sidebar{max-height:12dvh}\n .thread-framed .activity-sidebar{padding:.4rem .7rem}\n .thread-framed .activity-sidebar .sidebar-title{display:none}\n .thread-framed .thread-progress{margin-bottom:.4rem}\n}\n@media(max-height:550px) and (max-width:820px){\n .thread-framed .workspace{grid-template-rows:auto minmax(0,1fr) minmax(2.5rem,16dvh)}\n .thread-framed .compose-area{max-height:35dvh}\n}\n\n.thread-framed .chat{grid-template-rows:auto minmax(0,1fr) auto}\n.thread-buddy{overflow:auto;max-height:min(17dvh,7rem);padding:.1rem max(.7rem,calc((100% - 760px)/2));min-width:0}\n.thread-buddy summary{display:inline-grid;place-items:center;min-width:44px;min-height:44px;list-style:none;cursor:pointer;border-radius:.6rem}\n.thread-buddy summary::-webkit-details-marker{display:none}\n.thread-buddy summary:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}\n.thread-buddy-details{display:flex;align-items:baseline;flex-wrap:wrap;gap:.2rem .55rem;padding:0 .3rem .3rem;font-size:.78rem;color:var(--ink)}\n.thread-buddy-details a{color:inherit;text-decoration:underline}\n@media(prefers-reduced-motion:no-preference){\n .thread-buddy summary:hover svg,.thread-buddy[open] summary svg{animation:thread-buddy-nod .32s ease-out 1}\n @keyframes thread-buddy-nod{40%{transform:translateY(-2px) rotate(-3deg)}}\n}\n\n.thread-buddy summary{position:relative;isolation:isolate}\n.thread-buddy summary::before{content:\"\";position:absolute;inset:.2rem .3rem;border:2px solid transparent;border-radius:50%;pointer-events:none}\n@media(prefers-reduced-motion:no-preference){\n .thread-buddy[data-mood=\"checking\"] summary::before{animation:thread-portal .5s ease-out 1}\n .thread-buddy[data-mood=\"blocked\"] .thread-morty{transform-origin:50px 27px;animation:thread-nervous .43s ease-out 1}\n .thread-buddy[data-mood=\"slow\"] .thread-rick{transform-origin:21px 26px;animation:thread-wobble .48s ease-out 1}\n @keyframes thread-portal{20%{border-color:#74e7ab;opacity:.9;transform:scale(.72)}\n  85%{border-color:#63af91;opacity:0;transform:scale(1)}}\n @keyframes thread-nervous{25%,65%{transform:translateX(-1.2px)}47%,82%{transform:translateX(1px)}}\n @keyframes thread-wobble{25%{transform:rotate(-7deg)}65%{transform:rotate(6deg)}}\n}\n\n.thread-drool{opacity:0}\n.thread-buddy[data-mood=\"slow\"] .thread-drool{opacity:1}\n"
+MARKUP = " <div id=\"threadReadinessProgress\" class=\"thread-progress\" hidden>\n  <label for=\"threadReadinessBar\"><strong>Local readiness</strong><span id=\"threadReadinessCount\"></span></label>\n  <progress id=\"threadReadinessBar\" max=\"3\" value=\"0\"></progress>\n </div>"
+BUDDY = " <details class=\"thread-buddy\" id=\"threadBuddy\">\n  <summary title=\"Rick and Morty · Thread status\" aria-label=\"Rick and Morty: Thread status\">\n   <svg aria-hidden=\"true\" viewBox=\"0 0 64 44\" width=\"44\" height=\"34\" fill=\"none\">\n    <g class=\"thread-rick\">\n    <path d=\"M5 22 2 12l8 2L9 5l8 5 5-8 4 8 7-4v9l5 1-5 8z\" fill=\"#a3e0f5\" stroke=\"#253247\" stroke-width=\"1.8\" stroke-linejoin=\"round\"/>\n    <path d=\"M9 22c0-8 5-12 12-12s12 6 12 14-5 14-12 14-12-7-12-16Z\" fill=\"#efcfad\" stroke=\"#453c4a\" stroke-width=\"1.5\"/>\n    <path d=\"M13 21c4-2 13-2 16 0\" stroke=\"#79b8d6\" stroke-width=\"2.1\" stroke-linecap=\"round\"/>\n    <ellipse cx=\"17\" cy=\"25\" rx=\"3.3\" ry=\"2.8\" fill=\"#fff\"/><ellipse cx=\"25\" cy=\"25\" rx=\"3.3\" ry=\"2.8\" fill=\"#fff\"/>\n    <circle cx=\"18\" cy=\"25\" r=\"1\" fill=\"#283146\"/><circle cx=\"26\" cy=\"25\" r=\"1\" fill=\"#283146\"/>\n    <path d=\"M18 32h7M12 40l5-4 4 4 4-4 5 4\" stroke=\"#ebfafc\" stroke-width=\"1.6\" stroke-linecap=\"round\"/>\n    <path class=\"thread-drool\" d=\"M24 32q2 1 2 4t2 1\" stroke=\"#80df9d\" stroke-width=\"1.5\" stroke-linecap=\"round\"/>\n    </g><g class=\"thread-morty\">\n    <path d=\"M36 24c0-10 6-15 14-15 8 0 12 6 12 14l-5 12-17-2Z\" fill=\"#915b48\" stroke=\"#43374a\" stroke-width=\"1.5\"/>\n    <path d=\"M39 23c0-6 4-9 10-9 7 0 10 4 10 11 0 8-4 13-10 13s-10-6-10-15Z\" fill=\"#f0ccab\" stroke=\"#614754\" stroke-width=\"1.3\"/>\n    <ellipse cx=\"46\" cy=\"25\" rx=\"3.2\" ry=\"3.4\" fill=\"#fff\"/><ellipse cx=\"54\" cy=\"25\" rx=\"3.2\" ry=\"3.4\" fill=\"#fff\"/>\n    <circle cx=\"47\" cy=\"25\" r=\"1\" fill=\"#283146\"/><circle cx=\"55\" cy=\"25\" r=\"1\" fill=\"#283146\"/>\n    <path d=\"M47 33q3-3 6 0\" stroke=\"#5e444e\" stroke-width=\"1.4\" stroke-linecap=\"round\"/>\n    <path d=\"M42 42l4-4h8l5 4\" stroke=\"#f7db65\" stroke-width=\"2\" stroke-linecap=\"round\"/>\n    </g>\n   </svg>\n  </summary>\n  <div class=\"thread-buddy-details\">\n   <strong>Thread status</strong>\n   <span id=\"threadBuddyReadiness\">No verified local readiness progress yet.</span>\n   <a href=\"#threadQueueHeading\">See verification status</a>\n  </div>\n </details>"
+HANDLER = " function showFramedProgress(s){\n  const box=node(\"threadReadinessProgress\"), bar=node(\"threadReadinessBar\"), count=node(\"threadReadinessCount\");\n  if(!box||!bar||!count)return;\n  const show=!!s&&s.state!==\"idle\";\n  const buddy=node(\"threadBuddyReadiness\"), character=node(\"threadBuddy\");\n  const mood=!s?\"idle\":s.state===\"failed\"||s.state===\"recovery_required\"?\"blocked\":\n   s.expired_claim||s.state===\"step_claimed\"&&s.dispatcher!==\"active\"?\"slow\":\n   s.state===\"step_claimed\"&&s.dispatcher===\"active\"?\"checking\":\"idle\";\n  if(character&&character.dataset.mood!==mood)character.dataset.mood=mood;\n  box.hidden=!show;\n  if(!show){bar.removeAttribute(\"value\");count.textContent=\"\";if(buddy)buddy.textContent=\"No verified local readiness progress yet.\";return;}\n  const passed=s.receipts.filter(r=>r.state===\"passed\").length;\n  bar.value=passed;\n  count.textContent=passed+\" of 3 verified\"+(s.state===\"failed\"?\" · Failed\":\n   s.state===\"paused\"?\" · Paused\":s.state===\"recovery_required\"?\" · Recovery needed\":\"\");\n  if(buddy)buddy.textContent=(mood===\"slow\"?\"Still waiting\":names[s.state])+\" · \"+count.textContent;\n }\n"
+
+
+def once(source, before, after):
+    if source.count(before) != 1:
+        raise ValueError("Unrecognized Workstation overlay anchor")
+    return source.replace(before, after, 1)
+
+
+def patch_frame(index, css, readiness):
+    if "thread-framed" in index or "thread-framed" in css or "showFramedProgress" in readiness:
+        raise ValueError("Frame already applied or partially staged")
+    if 'id="chatThread"' not in index or 'id="readinessCard"' not in index:
+        raise ValueError("Expected the Samsung chat-first readiness overlay")
+    index = once(index, "<body>", '<body class="thread-framed">')
+    chat_anchor = ' <div class="chat-thread" id="chatThread">'
+    index = once(index, chat_anchor, BUDDY + "\n" + chat_anchor)
+    anchor = ' <div class="sidebar-title">Activity</div>'
+    index = once(index, anchor, anchor + "\n" + MARKUP)
+    index = once(index, 'href="/style.css"', 'href="/style.css?frame=3"')
+    index = once(index, 'src="/readiness.js"', 'src="/readiness.js?frame=3"')
+    readiness = once(readiness, " function render(s){", HANDLER + " function render(s){")
+    readiness = once(readiness, "  assertSnapshot(s);\n  snapshot=s;",
+                     "  assertSnapshot(s);\n  snapshot=s;\n  showFramedProgress(s);")
+    readiness = once(readiness, "   snapshot=null;\n   node(\"readinessStatus\")",
+                     "   snapshot=null;\n   showFramedProgress(null);\n   node(\"readinessStatus\")")
+    readiness = once(readiness, "  if(!enabled){clearTimeout(timer);snapshot=null;buttons();return;}",
+                     "  if(!enabled){clearTimeout(timer);snapshot=null;showFramedProgress(null);buttons();return;}")
+    return index, css.rstrip() + "\n" + CSS, readiness
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("source", type=Path)
+    parser.add_argument("candidate", type=Path, help="New directory; existing directories are rejected")
+    a = parser.parse_args()
+    names = ("index.html", "style.css", "readiness.js")
+    outputs = patch_frame(*(a.source.joinpath(n).read_text(encoding="utf-8") for n in names))
+    a.candidate.mkdir(exist_ok=False)
+    for name, value in zip(names, outputs, strict=True):
+        a.candidate.joinpath(name).write_text(value, encoding="utf-8", newline="\n")
+
+
+if __name__ == "__main__":
+    main()
