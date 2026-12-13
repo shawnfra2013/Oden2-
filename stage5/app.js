@@ -112,11 +112,53 @@ function workstationStatusContext(){
   (allowedBridge.test(bridge)?bridge:"Bridge: no fresh update")+"\n"+
   "A local check does not verify a bridge ping. Do not claim to start work or send notifications.";
 }
+let threadReplyPoseData=null,threadReplyPoseDecoded=null,threadReplyPoseActive=null,threadReplyPoseSerial=0;
+function installThreadReplyPoseFrames(frames){
+ if(!Array.isArray(frames)||frames.length!==2||!frames.every(value=>typeof value==="string"&&
+    value.length<=18000&&/^[A-Za-z0-9+/]+={0,2}$/.test(value)))return;
+ threadReplyPoseData=frames.slice();
+ threadReplyPoseDecoded=null;
+}
+function updateThreadReplyPose(character,phase){
+ const serial=++threadReplyPoseSerial;
+ if(threadReplyPoseActive){
+  for(const timer of threadReplyPoseActive.timers)clearTimeout(timer);
+  threadReplyPoseActive.sprite.removeAttribute("data-reply-acting");
+  threadReplyPoseActive.canvas.remove();
+  threadReplyPoseActive=null;
+ }
+ if(phase!=="reply"||!character?.hasAttribute("data-linked-sprite")||!threadReplyPoseData||
+    typeof createImageBitmap!=="function"||typeof matchMedia!=="function"||
+    matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+ const sprite=character.querySelector(".thread-buddy-sprite");
+ if(!sprite)return;
+ threadReplyPoseDecoded??=Promise.all(threadReplyPoseData.map(value=>
+  createImageBitmap(new Blob([Uint8Array.from(atob(value),c=>c.charCodeAt(0))],{type:"image/webp"}))
+ )).then(list=>list.every(frame=>frame.width===160&&frame.height===160)?list:null).catch(()=>null);
+ void threadReplyPoseDecoded.then(frames=>{
+  if(!frames||serial!==threadReplyPoseSerial||!sprite.isConnected||
+     matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+  const canvas=document.createElement("canvas");canvas.width=160;canvas.height=160;
+  canvas.className="thread-reply-pose";canvas.setAttribute("aria-hidden","true");
+  const context=canvas.getContext("2d");if(!context)return;
+  const draw=(index)=>{
+   context.clearRect(0,0,160,160);context.drawImage(frames[index],0,0);
+   canvas.dataset.pose=index?"nod":"neutral";
+  };
+  draw(0);sprite.append(canvas);sprite.setAttribute("data-reply-acting","");
+  const scene={sprite,canvas,timers:[]};threadReplyPoseActive=scene;
+  scene.timers.push(setTimeout(()=>draw(1),110),setTimeout(()=>draw(0),455),setTimeout(()=>{
+   if(threadReplyPoseActive!==scene)return;
+   sprite.removeAttribute("data-reply-acting");canvas.remove();threadReplyPoseActive=null;
+  },635));
+ });
+}
 function createThreadPromptTracker(panel, character){
  let waiting=0,replies=0,errors=0,sequence=0,current=null,motionTimer;
  function show(phase){
   if(panel)panel.textContent="This tab: "+waiting+" waiting · "+replies+" replies · "+errors+" errors";
   clearTimeout(motionTimer);
+  if(typeof updateThreadReplyPose==="function")updateThreadReplyPose(character,phase);
   if(!character)return;
   if(typeof matchMedia==="function"&&matchMedia("(prefers-reduced-motion: reduce)").matches){
    delete character.dataset.promptPhase;
