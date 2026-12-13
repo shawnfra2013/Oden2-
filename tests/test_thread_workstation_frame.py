@@ -1,0 +1,63 @@
+import unittest
+
+from scripts.thread_workstation_frame import patch_frame
+
+
+INDEX = """<!doctype html>
+<link rel="stylesheet" href="/style.css">
+<body>
+ <div class="chat-thread" id="chatThread">
+ <div class="sidebar-title">Activity</div>
+ <section id="readinessCard"></section>
+ <script src="/readiness.js"></script>
+"""
+READINESS = """
+ function render(s){
+  assertSnapshot(s);
+  snapshot=s;
+ }
+ try {} catch(error) {
+   snapshot=null;
+   node("readinessStatus").textContent=error.message;
+ }
+  if(!enabled){clearTimeout(timer);snapshot=null;buttons();return;}
+"""
+
+
+class ThreadFrameTests(unittest.TestCase):
+    def test_fixed_frame_and_compact_progress_keep_original_controls(self):
+        index, css, js = patch_frame(INDEX, "body{display:grid}", READINESS)
+        self.assertIn('class="thread-framed"', index)
+        self.assertEqual(index.count('id="chatThread"'), 1)
+        self.assertIn('style.css?frame=3', index)
+        self.assertIn("height:100dvh", css)
+        self.assertIn("minmax(0,1fr)", css)
+        self.assertIn("prefers-reduced-motion:no-preference", css)
+        self.assertIn("thread-portal", css)
+        self.assertIn("thread-nervous", css)
+        self.assertIn("thread-wobble", css)
+        self.assertIn("character.dataset.mood!==mood", js)
+        self.assertLess(index.index('id="threadBuddy"'), index.index('id="chatThread"'))
+        self.assertIn('for="threadReadinessBar"', index)
+        self.assertIn("assertSnapshot(s);\n  snapshot=s;\n  showFramedProgress(s);", js)
+        self.assertIn('s.receipts.filter(r=>r.state==="passed")', js)
+        self.assertEqual(js.count("showFramedProgress(null);"), 2)
+
+    def test_classic_duplicate_or_half_applied_overlay_is_rejected(self):
+        for index, css, js in (
+            ("<body>Classic</body>", "", READINESS),
+            (INDEX + "<body>", "", READINESS),
+            (INDEX, ".thread-framed{}", READINESS),
+            (INDEX, "", READINESS.replace("assertSnapshot","changed")),
+        ):
+            with self.subTest(index=index, css=css, js=js), self.assertRaises(ValueError):
+                patch_frame(index, css, js)
+
+    def test_running_twice_does_not_duplicate_progress(self):
+        once = patch_frame(INDEX, "", READINESS)
+        with self.assertRaises(ValueError):
+            patch_frame(*once)
+
+
+if __name__ == "__main__":
+    unittest.main()
