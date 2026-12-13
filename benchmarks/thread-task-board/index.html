@@ -178,7 +178,7 @@
         const clearBtn = document.getElementById('clear-completed');
         const statusRegion = document.getElementById('status-region');
 
-        let tasks = JSON.parse(localStorage.getItem('tasks_data')) || [];
+        let tasks = (() => { try { const data = JSON.parse(localStorage.getItem('tasks_data')); return Array.isArray(data) ? data.filter(t => typeof t?.id === 'string' && typeof t?.text === 'string' && typeof t?.completed === 'boolean') : []; } catch (e) { return []; } })();
 
         function save() {
             localStorage.setItem('tasks_data', JSON.stringify(tasks));
