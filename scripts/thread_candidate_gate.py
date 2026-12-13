@@ -1,5 +1,9 @@
 """Fixed local test gate for the clean_title scratch benchmark; never deploys."""
-import ast, hashlib, json, pathlib, sys
+import ast
+import hashlib
+import json
+from pathlib import Path
+import sys
 
 cases = [
  ("trimmed", "  Check gauge  ", "Check gauge"),
@@ -46,7 +50,7 @@ def main():
     if len(sys.argv) != 2:
         print("usage: thread_candidate_gate.py CANDIDATE.py", file=sys.stderr)
         return 2
-    path = pathlib.Path(sys.argv[1])
+    path = Path(sys.argv[1])
     try:
         with path.open("rb") as stream:
             raw = stream.read(2001)
