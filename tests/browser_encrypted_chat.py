@@ -140,6 +140,39 @@ with sync_playwright() as w:
     assert page.get_by_role("heading", level=1, name="Thread", exact=True).is_visible()
     assert page.get_by_role("navigation", name="Thread menu", exact=True).is_visible()
     assert page.get_by_placeholder("Ask Thread...", exact=True).get_attribute("id") == "message"
+    assert page.get_by_role("heading", name="Bridge activity").is_visible()
+    page.wait_for_function("!document.querySelector('#threadQueueStatus').textContent.startsWith('Checking')")
+    page.locator("section[aria-labelledby=threadQueueHeading] summary").click()
+    now = 1818190800
+    feed_fixture = {
+        "state": "fresh", "observed_at": now,
+        "counts": {"running": 1, "queued": 1, "blocked": 0, "failed": 0, "completed": 0},
+        "jobs": [{"id": "b" * 32, "state": "queued", "run_id": None},
+                 {"id": "a" * 32, "state": "running", "run_id": "42"}],
+        "receipt": None,
+    }
+
+    def mock_bridge_feed(route):
+        route.fulfill(json=feed_fixture)
+
+    page.route("**/api/thread-status", mock_bridge_feed)
+    page.locator("#threadQueueRefresh").click()
+    page.locator("#threadQueueStatus").filter(has_text="1 running · 1 queued").wait_for()
+    assert page.locator("#threadQueueJobs li").first.inner_text().startswith("Running · Job aaaaaaaa")
+    assert page.locator("#threadQueueJobs a").get_attribute("href").endswith("/actions/runs/42")
+    assert "No verified ping" in page.locator("#threadPingActivity").inner_text()
+    feed_fixture = {"state": "stale", "observed_at": now,
+                    "receipt": {"id": "51", "at": now - 3, "run_id": "42"}}
+    page.locator("#threadQueueRefresh").click()
+    page.locator("#threadQueueStatus").filter(has_text="Live counts unknown").wait_for()
+    assert page.locator("#threadQueueJobs li").count() == 1
+    assert "History only" in page.locator("#threadPingActivity").inner_text()
+    assert "Delivery not confirmed" in page.locator("#threadPingActivity").inner_text()
+    feed_fixture = {"state": "unavailable"}
+    page.locator("#threadQueueRefresh").click()
+    page.locator("#threadQueueStatus").filter(has_text="Feed unavailable").wait_for()
+    assert page.locator("#threadQueueJobs a").count() == 0
+    page.unroute("**/api/thread-status", mock_bridge_feed)
     page.locator("summary", has_text="Device buttons").click()
     page.select_option("#buttonAction", "editor")
     page.click("#buttonBind")
