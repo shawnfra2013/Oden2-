@@ -146,6 +146,49 @@ el("send").addEventListener("click",async()=>{
   el("send").disabled=!aiReady;
  }
 });
+let refreshingThread = false;
+async function refreshThreadJobs(){
+ const status=el("threadQueueStatus"), list=el("threadQueueJobs");
+ if(!status||!list||refreshingThread||document.hidden) return;
+ refreshingThread=true;
+ try{
+  const response=await fetch("/api/thread-status",{
+   method:"POST",cache:"no-store",headers:{"Content-Type":"application/json","X-Odin-Request":"chat"},
+   body:"{}",signal:AbortSignal.timeout(4000)
+  });
+  if(!response.ok) throw Error("Feed unavailable");
+  const feed=await response.json();
+  list.replaceChildren();
+  if(feed.state!=="fresh"){
+   status.textContent=feed.state==="stale"?"Thread feed stale. Job counts are unknown.":"Thread feed unavailable. Job counts are unknown.";
+   return;
+  }
+  const states=["queued","running","blocked","failed","completed"];
+  const checked=new Date(feed.observed_at*1000).toLocaleTimeString();
+  status.textContent=states.map(state=>state[0].toUpperCase()+state.slice(1)+": "+feed.counts[state]).join(" · ")+" · Checked "+checked;
+  for(const job of feed.jobs){
+   const item=document.createElement("li");
+   item.textContent=job.state+" · "+job.id.slice(0,8);
+   if(job.run_id){
+    const log=document.createElement("a");
+    log.href="https://github.com/shawnfra2013/Thread-Private-Bridge/actions/runs/"+job.run_id;
+    log.textContent="Run log";
+    log.target="_blank";
+    log.rel="noopener noreferrer";
+    item.append(" · ",log);
+   }
+   list.append(item);
+  }
+ }catch{
+  list.replaceChildren();
+  status.textContent="Thread feed unavailable. Job counts are unknown.";
+ }finally{refreshingThread=false;}
+}
+el("threadQueueRefresh")?.addEventListener("click",refreshThreadJobs);
+document.addEventListener("visibilitychange",refreshThreadJobs);
+setInterval(refreshThreadJobs,15000);
+refreshThreadJobs();
+
 async function refreshTasks(){
  try{
   const tasks=await getJSON("/api/tasks");
