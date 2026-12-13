@@ -6,6 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { init, jobAction } from "./job.mjs";
 import { handle } from "./route.mjs";
+import { initSnapshots, snapshotAction } from "./snapshot.mjs";
 
 const id = "a".repeat(32);
 const secret = "test-" + "b".repeat(35);
@@ -34,6 +35,7 @@ function journal(t) {
       },
     };
     init(storage.sql);
+    initSnapshots(storage.sql);
     return { storage, close: () => db.close() };
   };
 }
@@ -174,4 +176,65 @@ test("a receipt returned for the wrong job never becomes a successful response",
   assert.deepEqual(await response.json(), {
     status: "UNVERIFIED", reason: "journal_result_mismatch", job_id: id,
   });
+});
+
+test("snapshot receipt publishing is separate, replay-safe and expires in place", async (t) => {
+  const open = journal(t);
+  const publisher = "publisher-" + "c".repeat(35);
+  const url = "https://test.invalid/snapshots/" + id;
+  const observed = new Date(Date.now() - 1000).toISOString().replace(/\.\d{3}Z$/, "Z");
+  const evidence = {
+    status: "PASS", reason: "exact_source_check_passed",
+    run_url: "https://github.com/shawnfra2013/Oden2-/actions/runs/41",
+    snapshot_run_url: "https://github.com/shawnfra2013/Oden2-/actions/runs/42",
+    artifact_id: 43, artifact_digest: "sha256:" + "e".repeat(64),
+    producer_revision: "a".repeat(40), expected_main_revision: "b".repeat(40),
+    observed_at_utc: observed,
+  };
+  const seen = [];
+  const env = {
+    THREAD_JOB_PILOT: "1", THREAD_SNAPSHOT_INTAKE: "1", THREAD_JOB_SECRET: secret,
+    THREAD_EVIDENCE_SECRET: publisher, THREAD_JOBS: {
+      getByName(name) {
+        seen.push(name);
+        return { snapshot(action, jobId, data) {
+          const j = open();
+          try { return snapshotAction(j.storage, action, jobId, data); } finally { j.close(); }
+        } };
+      },
+    },
+  };
+  function request(method, given, body, settings = env) {
+    return handle(new Request(url, {
+      method, headers: { Authorization: "Bearer " + given, "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }), settings);
+  }
+  assert.equal((await request("POST", publisher, evidence, { ...env, THREAD_SNAPSHOT_INTAKE: "0" })).status, 404);
+  assert.equal((await request("POST", secret, evidence)).status, 401);
+  assert.equal((await request("GET", publisher)).status, 401);
+  assert.equal((await request("POST", publisher, { ...evidence, artifact_digest: "bad" })).status, 400);
+  assert.equal((await request("POST", publisher, { ...evidence, run_url: "https://invalid.example" })).status, 400);
+  assert.equal((await request("POST", publisher, { ...evidence, extra: "x".repeat(2100) })).status, 400);
+  assert.deepEqual(seen, []);
+  assert.equal((await request("GET", secret)).status, 404);
+  const first = await request("POST", publisher, evidence);
+  assert.equal(first.status, 200);
+  const saved = await first.json();
+  assert.deepEqual(saved, { status: "PASS", job_id: id, receipt: evidence });
+  assert.deepEqual(await (await request("POST", publisher, evidence)).json(), saved);
+  const changed = await request("POST", publisher, { ...evidence, artifact_id: 44 });
+  assert.equal(changed.status, 409);
+  assert.equal((await changed.json()).reason, "snapshot_receipt_conflict");
+  assert.deepEqual(await (await request("GET", secret)).json(), saved);
+  assert.ok(seen.every((name) => name === "snapshot:" + id));
+
+  const j = open();
+  try {
+    const later = Date.parse(observed) + 37 * 60 * 60 * 1000;
+    const expired = snapshotAction(j.storage, "read", id, null, later);
+    assert.equal(expired.status, "UNVERIFIED");
+    assert.equal(expired.reason, "stored_snapshot_stale");
+    assert.deepEqual(expired.last_verified_receipt, evidence);
+  } finally { j.close(); }
 });

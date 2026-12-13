@@ -222,7 +222,8 @@ def verify_snapshot_artifact(archive: bytes, artifact: dict, workflow_run: dict,
         **evaluate_evidence(evidence, expected_main_sha, now=now),
         "snapshot_run_url": f"https://github.com/{REPOSITORY}/actions/runs/{run_id}",
         "artifact_id": artifact_id, "artifact_digest": observed_digest, "producer_revision": producer_sha,
-        "expected_main_revision": expected_main_sha,
+        "expected_main_revision": expected_main_sha, "observed_at_utc": evidence.get("observed_at_utc")
+        if isinstance(evidence, dict) else None,
     }
 
 

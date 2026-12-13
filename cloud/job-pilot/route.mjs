@@ -1,14 +1,71 @@
 import { matches, requestIsEmpty, tokenPattern } from "../worker/index.mjs";
 import { validId } from "./job.mjs";
+import { normalizeReceipt } from "./snapshot.mjs";
 
 const json = (status, body, headers = {}) => Response.json(body, {
   status, headers: { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", ...headers },
 });
 const block = (status, reason, headers) => json(status, { status: "BLOCKED", reason }, headers);
 
+async function readReceipt(req) {
+  if (req.headers.get("Content-Type")?.split(";")[0]?.trim().toLowerCase() !== "application/json"
+      || !req.body) return null;
+  const reader = req.body.getReader();
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  try {
+    let size = 0, input = "";
+    for (let n = 0; n < 16; n++) {
+      const { done, value } = await reader.read();
+      if (done) return normalizeReceipt(JSON.parse(input + decoder.decode()));
+      size += value.byteLength;
+      if (size > 2048) return null;
+      input += decoder.decode(value, { stream: true });
+    }
+    return null;
+  } catch {
+    return null;
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+async function handleSnapshot(req, env, id) {
+  const reader = env.THREAD_JOB_SECRET, publisher = env.THREAD_EVIDENCE_SECRET;
+  if (env.THREAD_JOB_PILOT !== "1" || env.THREAD_SNAPSHOT_INTAKE !== "1"
+      || typeof reader !== "string" || !tokenPattern.test(reader)
+      || typeof publisher !== "string" || !tokenPattern.test(publisher) || reader === publisher) {
+    return block(404, "snapshot_intake_unavailable");
+  }
+  if (!["GET", "POST"].includes(req.method)) return block(405, "method_not_allowed", { Allow: "GET, POST" });
+  const writing = req.method === "POST";
+  const supplied = (req.headers.get("authorization") ?? "").match(/^Bearer (\S+)$/)?.[1] ?? "";
+  if (!tokenPattern.test(supplied) || !(await matches(supplied, writing ? publisher : reader))) {
+    return block(401, "authentication_required");
+  }
+  const receipt = writing ? await readReceipt(req) : null;
+  if (writing && !receipt) return block(400, "invalid_snapshot_receipt");
+  if (!writing && !(await requestIsEmpty(req))) return block(400, "body_not_allowed");
+  if (typeof env.THREAD_JOBS?.getByName !== "function") return block(503, "journal_binding_missing");
+  try {
+    const result = await env.THREAD_JOBS.getByName("snapshot:" + id)
+      .snapshot(writing ? "publish" : "read", id, receipt);
+    if (result === null) return block(404, "snapshot_not_found");
+    if (result.status === "BLOCKED" || (writing && result.reason === "snapshot_not_current")) {
+      return json(409, result);
+    }
+    if (result.job_id === id) return json(200, result);
+  } catch {
+    // A transport failure is not proof that the write failed. Read the same ID first.
+  }
+  return json(503, { status: "UNVERIFIED", reason: "snapshot_result_unavailable", job_id: id });
+}
+
 export async function handle(req, env) {
   const url = new URL(req.url);
   const [, jobs, id, suffix, ordinal, ...extra] = url.pathname.split("/");
+  if (jobs === "snapshots" && validId(id) && suffix === undefined && !url.search) {
+    return handleSnapshot(req, env, id);
+  }
   const secret = env.THREAD_JOB_SECRET;
   if (env.THREAD_JOB_PILOT !== "1" || typeof secret !== "string" || !tokenPattern.test(secret)
       || jobs !== "jobs" || !validId(id) || (suffix !== undefined && (suffix !== "advance" || !["0", "1"].includes(ordinal)))

@@ -68,3 +68,15 @@ JSON supplied by a model or browser as authenticated GitHub metadata. The
 intake report remains separate from the cloud job until a trusted caller is
 wired to the worker; no new public route or credential is required for this
 slice.
+
+### Optional private snapshot receipt path
+
+A narrowly scoped authenticated publisher can submit a successful receipt
+created by the Python GitHub verifier. `POST /snapshots/<id>` uses a separate
+publisher secret; the existing supervisor secret can only read that receipt
+at `GET /snapshots/<id>`. Both flags default off and the secrets must differ.
+The output records evidence, not automatic job execution. Same-ID repeats
+return the original record; conflicting receipts require a new ID. A stale
+record stays visible as UNVERIFIED with the last verified receipt preserved.
+No arbitrary archive, GitHub credential, model prompt, or executable input
+is accepted by this Worker. Nothing here wires a live publisher yet.
