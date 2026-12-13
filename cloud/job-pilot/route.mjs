@@ -29,7 +29,7 @@ async function readReceipt(req) {
   }
 }
 
-async function handleSnapshot(req, env, id) {
+async function handleSnapshot(req, env, id, query) {
   const reader = env.THREAD_JOB_SECRET, publisher = env.THREAD_EVIDENCE_SECRET;
   if (env.THREAD_JOB_PILOT !== "1" || env.THREAD_SNAPSHOT_INTAKE !== "1"
       || typeof reader !== "string" || !tokenPattern.test(reader)
@@ -43,6 +43,13 @@ async function handleSnapshot(req, env, id) {
   if (!tokenPattern.test(supplied) || !(await matches(supplied, writing ? publisher : reader))) {
     return block(401, "authentication_required");
   }
+  let revision = null;
+  if (query.size) {
+    revision = query.get("revision");
+    if (id !== "latest" || query.size !== 1 || !/^[a-f0-9]{40}$/.test(revision ?? "")) {
+      return block(400, "invalid_snapshot_query");
+    }
+  }
   const receipt = writing ? await readReceipt(req) : null;
   if (writing && !receipt) return block(400, "invalid_snapshot_receipt");
   if (!writing && !(await requestIsEmpty(req))) return block(400, "body_not_allowed");
@@ -53,6 +60,13 @@ async function handleSnapshot(req, env, id) {
     // Retain read access for individually-scoped receipts from the earlier pilot.
     if (result === null && !writing && id !== "latest") {
       result = await env.THREAD_JOBS.getByName("snapshot:" + id).snapshot("read", id, null);
+    }
+    if (id === "latest" && revision && result?.latest_observation?.expected_main_revision !== revision) {
+      return json(200, {
+        status: "UNVERIFIED", reason: result === null ? "snapshot_not_found" : "snapshot_revision_mismatch",
+        expected_main_revision: revision, latest_observation: result?.latest_observation ?? null,
+        last_good_receipt: result?.last_good_receipt ?? null,
+      });
     }
     if (result === null) return block(404, "snapshot_not_found");
     if (id === "latest") return json(200, result);
@@ -69,8 +83,8 @@ async function handleSnapshot(req, env, id) {
 export async function handle(req, env) {
   const url = new URL(req.url);
   const [, jobs, id, suffix, ordinal, ...extra] = url.pathname.split("/");
-  if (jobs === "snapshots" && (validId(id) || id === "latest") && suffix === undefined && !url.search) {
-    return handleSnapshot(req, env, id);
+  if (jobs === "snapshots" && (validId(id) || id === "latest") && suffix === undefined) {
+    return handleSnapshot(req, env, id, url.searchParams);
   }
   const secret = env.THREAD_JOB_SECRET;
   if (env.THREAD_JOB_PILOT !== "1" || typeof secret !== "string" || !tokenPattern.test(secret)

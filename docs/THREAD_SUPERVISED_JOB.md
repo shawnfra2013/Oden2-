@@ -84,8 +84,10 @@ is accepted by this Worker. Nothing here wires a live publisher yet.
 
 The protected `GET /snapshots/latest` view separates the latest observation
 from the last good receipt. A verified in-flight run is PENDING, not green;
-it leaves the last PASS visible as history only. Until a new observation is
-published, compare the shown revision with the intended revision. Arrival order does not override observation time;
+it leaves the last PASS visible as history only. Job callers should pass
+`?revision=<40-lowercase-hex-commit>` to that read. An absent or different
+observation then returns UNVERIFIED and keeps prior evidence as history.
+An unqualified read remains available for the project overview. Arrival order does not override observation time;
 a late older pass cannot hide a newer failure. Conflicting same-time records
 are refused when they collide with the current pointer. Job IDs remain immutable. Earlier stage
 receipts remain readable by ID, but are not migrated into the current pointer.

@@ -222,6 +222,15 @@ test("snapshot receipt publishing is separate, replay-safe and expires in place"
   assert.equal((await request("POST", publisher, { ...evidence, extra: "x".repeat(2100) })).status, 400);
   assert.deepEqual(seen, []);
   assert.equal((await request("GET", secret)).status, 404);
+  const boundUrl = "https://test.invalid/snapshots/latest?revision=" + evidence.expected_main_revision;
+  assert.equal((await handle(new Request(boundUrl), env)).status, 401);
+  const empty = await handle(new Request(boundUrl, {
+    headers: { Authorization: "Bearer " + secret },
+  }), env);
+  assert.deepEqual(await empty.json(), {
+    status: "UNVERIFIED", reason: "snapshot_not_found",
+    expected_main_revision: evidence.expected_main_revision, latest_observation: null, last_good_receipt: null,
+  });
   const first = await request("POST", publisher, evidence);
   assert.equal(first.status, 200);
   const saved = await first.json();
@@ -238,6 +247,22 @@ test("snapshot receipt publishing is separate, replay-safe and expires in place"
   }), env);
   assert.equal(current.status, 200);
   assert.deepEqual((await current.json()).latest_observation, evidence);
+  const latestFor = (query) => handle(new Request("https://test.invalid/snapshots/latest" + query, {
+    headers: { Authorization: "Bearer " + secret },
+  }), env);
+  const target = evidence.expected_main_revision;
+  const exact = await latestFor("?revision=" + target);
+  assert.equal(exact.status, 200);
+  assert.equal((await exact.json()).status, "PASS");
+  const elsewhere = await latestFor("?revision=" + "e".repeat(40));
+  assert.equal(elsewhere.status, 200);
+  const unmatched = await elsewhere.json();
+  assert.equal(unmatched.status, "UNVERIFIED");
+  assert.equal(unmatched.reason, "snapshot_revision_mismatch");
+  assert.deepEqual(unmatched.last_good_receipt, evidence);
+  assert.equal((await latestFor("?revision=nope")).status, 400);
+  assert.equal((await latestFor("?revision=" + target + "&revision=" + target)).status, 400);
+
 
   const j = open();
   try {
