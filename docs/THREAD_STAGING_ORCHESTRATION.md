@@ -1,0 +1,10 @@
+# Supervised staging orchestration
+
+Keep the approved job, its exact workflow revision, its held Builder run, and terminal evidence separate. A sent request is not a receipt; a receipt is not a wake or an acknowledgment.
+
+1. Register the signed GitHub revision for the approved job. Start or reconcile the Builder only after matching registration. One job binds one revision.
+2. Release only after a matching, unexpired Builder hold is independently verified. A queued run is not a hold. If a Builder has exited, report the blocker instead of dispatching a useless release.
+3. Builder submits a candidate; the independent Confirmer judges that exact revision. An accepted verdict must wake the Orchestrator and receive a matching acknowledgment.
+4. For a pass, send the verified completion receipt and close with no further action. For failure or missing evidence, notify the next owner with reason, last verified step, and the authorized next action. Never silently retry an uncertain write.
+
+`staging-handoff.mjs` makes these next-action decisions without model inference. The approved staging release route already uses it to enforce the hold for GitHub-registered jobs. The live Orchestrator dispatch adapter, verified wakes on failure paths, and a full run without Dev intervention are still separate acceptance gates. Preserve owner authorization; do not let the Builder dispatch its own release or the Confirmer approve its own candidate.
