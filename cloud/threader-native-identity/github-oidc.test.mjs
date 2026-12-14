@@ -399,3 +399,66 @@ test("single owner-started parent verifies only its exact reusable Builder job",
   assert.equal(await verifyGitHubRun(token(c), { ...p, orchestration: undefined }, o), null);
   assert.equal(journal.length, 1);
 });
+
+test("one owner-started run keeps enrollment, Builder, and Confirmer jobs separate", async () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    const storage = { sql: { exec(sql, ...args) {
+      if (/^CREATE/.test(sql)) { db.exec(sql); return { toArray: () => [] }; }
+      const st = db.prepare(sql);
+      if (/^SELECT/.test(sql) || / RETURNING /.test(sql)) return { toArray: () => st.all(...args) };
+      st.run(...args); return { toArray: () => [] };
+    } }, transactionSync(fn) {
+      db.exec("BEGIN"); try { const result = fn(); db.exec("COMMIT"); return result; }
+      catch (e) { db.exec("ROLLBACK"); throw e; }
+    } };
+    initBuilderClaims(storage.sql);
+    initCodingWatch(storage.sql);
+    const jobId = "3".repeat(32), scope = { ...pin, jobId, purpose: "builder-claim", issue: 190,
+      orchestration: "owner-parent-v1", confirmerActorId: pin.actorId, releaseActorId: pin.actorId, expiresAt: now + 1200, workflowRegistration: "github-action",
+      registration: "release-action", releaseMode: "owner-enrollment", confirmerCandidateHead: "c".repeat(40),
+      confirmerCheckDigest: "d".repeat(64), workflow: ".github/workflows/threader-approved-build.yml" };
+    delete scope.workflowSha;
+    delete scope.runId;
+    const env = { THREAD_BUILDER_STAGING: "1", THREAD_BUILDER_WATCHDOG: "1", THREAD_BUILDER_PLAN: JSON.stringify(scope) };
+    const run = "82";
+    const head = scope.confirmerCandidateHead, digest = scope.confirmerCheckDigest;
+    const o = { ...options(), proposedRun: run };
+    const make = (purpose, lane, check, suffix = "", id = run) => token({
+      ...claims, run_id: id, check_run_id: check,
+      aud: "threader:staging:" + purpose + ":" + jobId + ":" + id + ":" + pin.sourceRevision + suffix,
+      workflow_ref: pin.repository + "/.github/workflows/threader-staging-orchestration.yml@refs/heads/main",
+      job_workflow_ref: pin.repository + "/.github/workflows/threader-approved-" + lane + ".yml@refs/heads/main",
+      job_workflow_sha: pin.workflowSha,
+    });
+    const claim = (check, id = run) => claimBuilder(storage, env, jobId,
+      make("builder-claim", "build", check, "", id), {...o, proposedRun: id});
+    assert.equal(await claim("9002"), null);
+    const registration = await enrollWorkflowRevision(storage, env, jobId, pin.workflowSha, run,
+      make("workflow-enrollment", "release", "9001"), o);
+    assert.equal(registration.enrollment_check_run_id, "9001");
+    assert.equal(await claim("9001"), null);
+    assert.equal(await claim("9002", "83"), null);
+    const hold = await claim("9002");
+    assert.equal(hold.phase, "release_pending");
+    assert.equal(await claim("9009"), null);
+    const release = authorizeHeldBuilder(storage, env, jobId, hold, now);
+    assert.equal(release.builder_check_run_id, "9002");
+    assert.equal((await claim("9002")).phase, "release_pending");
+    assert.equal(await armCodingWatch(storage, release, () => {}, now * 1000), true);
+    assert.equal((await claim("9002")).phase, "claimed");
+    const submit = (check) => submitBuilderCandidate(storage, env, jobId, head,
+      make("builder-result", "build", check, ":" + head), o);
+    assert.equal(await submit("9009"), null);
+    const result = await submit("9002");
+    assert.equal(result.builder_check_run_id, "9002");
+    const confirm = (lane, check) => receiveConfirmerVerdict(storage, env, jobId, head, "PASS", digest,
+      make("confirmer-verdict", lane, check, ":" + head + ":PASS:" + digest), o);
+    assert.equal(await confirm("confirm", "9001"), null);
+    assert.equal(await confirm("confirm", "9002"), null);
+    assert.equal(await confirm("build", "9003"), null);
+    const verdict = await confirm("confirm", "9003");
+    assert.equal(verdict.confirmer_check_run_id, "9003");
+    assert.equal(consumeConfirmerVerdict(storage).disposition, "ready_for_review");
+  } finally { db.close(); }
+});
