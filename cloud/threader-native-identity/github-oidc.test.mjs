@@ -290,3 +290,18 @@ test("explicit GitHub workflow enrollment is job-bound and immutable", async () 
     assert.equal((await claimBuilder(storage, env, jobId, token(builder), o)).phase, "claimed");
   } finally { db.close(); }
 });
+
+test("redacted diagnostics distinguish scope, key lookup, signature, and journal", async () => {
+  const steps = [];
+  const o = { ...options(), diagnose: (stage) => steps.push(stage) };
+  assert.equal(await verifyGitHubRun(token({ ...claims, aud: "do-not-print" }), pin, o), null);
+  assert.equal(await verifyGitHubRun(token(), pin, { ...o,
+    fetchKeys: async () => { throw Error("do-not-print"); },
+  }), null);
+  assert.equal(await verifyGitHubRun(token(claims, {...head, kid:"not-a-key"}), pin, o), null);
+  const other = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  assert.equal(await verifyGitHubRun(token(claims, head, other.privateKey), pin, o), null);
+  assert.equal(await verifyGitHubRun(token(), pin, {...o, claimOnce: async () => false}), null);
+  assert.deepEqual(steps, ["approved_identity_scope", "issuer_keys_fetch", "issuer_key_selection",
+    "signature_verification", "journal_commit"]);
+});
