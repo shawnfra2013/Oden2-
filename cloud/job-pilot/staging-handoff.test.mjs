@@ -21,3 +21,12 @@ test("failure, missing wake, and success have different next owners or actions",
   assert.deepEqual([fail.action, fail.terminal], ["notify_and_route_revision", false]);
   assert.equal(stagingHandoff({ ...snapshot, watchdog: { phase: "stalled" } }).action, "notify_and_investigate");
 });
+
+test("approval pending, stale, denied, and unknown are not interchangeable", () => {
+  assert.equal(stagingHandoff({ approval: "pending" }).action, "await_scoped_approval");
+  assert.equal(stagingHandoff({ approval: "expired", enrollment, held }).action, "request_fresh_scoped_approval");
+  assert.equal(stagingHandoff({ approval: "scope_changed", enrollment, held }).reason, "approved_scope_changed");
+  assert.equal(stagingHandoff({ approval: "denied", enrollment, held }).action, "notify_and_stop");
+  assert.equal(stagingHandoff({ approval: "unconfirmed" }).action, "reconcile_approval");
+  assert.equal(stagingHandoff({ approval: "approved", enrollment, held }).action, "release_exact_builder");
+});
