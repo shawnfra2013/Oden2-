@@ -36,6 +36,9 @@ export function isCurrent(receipt, now) {
 
 export function initSnapshots(sql) {
   sql.exec("CREATE TABLE IF NOT EXISTS snapshot_receipts (id TEXT PRIMARY KEY, payload TEXT NOT NULL)");
+  sql.exec(`CREATE INDEX IF NOT EXISTS snapshot_terminal_identity ON snapshot_receipts (
+    json_extract(payload, '$.run_url'), json_extract(payload, '$.expected_main_revision')
+  ) WHERE json_extract(payload, '$.status') IN ('PASS', 'FAIL')`);
   sql.exec("CREATE TABLE IF NOT EXISTS snapshot_cursor (name TEXT PRIMARY KEY, id TEXT NOT NULL)");
 }
 
@@ -91,6 +94,15 @@ export function snapshotAction(storage, action, id, value = null, now = Date.now
     if (previous) {
       return JSON.stringify(previous) === JSON.stringify(receipt)
         ? view(previous) : { status: "BLOCKED", reason: "snapshot_receipt_conflict", job_id: id };
+    }
+    // Arrival time is not a workflow transition. The receipt protocol has
+    // no attempt number; a pending report cannot reopen a known terminal run.
+    if (receipt.status === "PENDING" && sql.exec(`SELECT id FROM snapshot_receipts
+      WHERE json_extract(payload, '$.run_url') = ?
+        AND json_extract(payload, '$.expected_main_revision') = ?
+        AND json_extract(payload, '$.status') IN ('PASS', 'FAIL')
+      LIMIT 1`, receipt.run_url, receipt.expected_main_revision).toArray().length) {
+      return { status: "BLOCKED", reason: "snapshot_run_already_terminal", job_id: id };
     }
     const latest = at("latest");
     if (latest?.observed_at_utc === receipt.observed_at_utc) {

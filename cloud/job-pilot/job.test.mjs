@@ -490,3 +490,33 @@ test("one Start yields one report despite an interrupted checkpoint and duplicat
     assert.deepEqual(reportStatus(storage, now + 301_000), expired);
   } finally { late.close(); }
 });
+
+test("a delayed pending report cannot replace a terminal report for the same run and revision", (t) => {
+  const open = journal(t);
+  const now = Date.parse("2026-12-13T10:00:00Z");
+  const completed = {
+    status: "PASS", reason: "exact_source_check_passed",
+    run_url: "https://github.com/shawnfra2013/Oden2-/actions/runs/51",
+    snapshot_run_url: "https://github.com/shawnfra2013/Oden2-/actions/runs/52",
+    artifact_id: 53, artifact_digest: "sha256:" + "e".repeat(64),
+    producer_revision: "a".repeat(40), expected_main_revision: "b".repeat(40),
+    observed_at_utc: "2026-12-13T09:00:00Z",
+  };
+  const late = { ...completed, status: "PENDING", reason: "exact_run_not_complete",
+    artifact_id: 54, observed_at_utc: "2026-12-13T09:30:00Z" };
+  let ref = open();
+  assert.equal(snapshotAction(ref.storage, "publish", "1".repeat(32), completed, now).status, "PASS");
+  ref.close();
+  ref = open();
+  try {
+    assert.equal(snapshotAction(ref.storage, "publish", "2".repeat(32), late, now).reason,
+      "snapshot_run_already_terminal");
+    assert.equal(snapshotAction(ref.storage, "latest", "latest", null, now).status, "PASS");
+    const differentRun = { ...late, run_url: "https://github.com/shawnfra2013/Oden2-/actions/runs/55" };
+    assert.equal(snapshotAction(ref.storage, "publish", "3".repeat(32), differentRun, now).status, "PENDING");
+    snapshotAction(ref.storage, "publish", "4".repeat(32), { ...late, observed_at_utc: "2026-12-13T09:45:00Z" }, now);
+    assert.deepEqual(snapshotAction(ref.storage, "latest", "latest", null, now).latest_observation, differentRun);
+  } finally {
+    ref.close();
+  }
+});
