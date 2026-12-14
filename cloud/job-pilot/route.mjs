@@ -131,12 +131,14 @@ export async function handle(req, env) {
   const [, jobs, id, suffix, ordinal, ...extra] = url.pathname.split("/");
   const runNumber = (v) => typeof v === "string" && /^[1-9][0-9]{0,19}$/.test(v);
   const register = jobs === "builder-releases" && runNumber(suffix) && runNumber(ordinal) && !extra.length;
+  const isEnrollment = jobs === "workflow-enrollments" && /^[a-f0-9]{40}$/.test(suffix ?? "")
+    && runNumber(ordinal) && !extra.length;
   const isRelease = jobs === "builder-releases" && (suffix === undefined || register);
   const isClaim = jobs === "builder-claims" && (suffix === undefined || (runNumber(suffix) && ordinal === undefined));
   const isCandidate = jobs === "builder-results" && /^[a-f0-9]{40}$/.test(suffix ?? "") && ordinal === undefined;
   const isVerdict = jobs === "confirmer-results" && /^[a-f0-9]{40}$/.test(suffix ?? "")
     && ["PASS", "FAIL"].includes(ordinal) && extra.length === 1 && /^[a-f0-9]{64}$/.test(extra[0]);
-  if ((isRelease || isClaim || isCandidate || isVerdict) && validId(id)) {
+  if ((isEnrollment || isRelease || isClaim || isCandidate || isVerdict) && validId(id)) {
     if (env.THREAD_BUILDER_STAGING !== "1") return block(404, "job_unavailable");
     if (req.method !== "POST") return block(405, "method_not_allowed", { Allow: "POST" });
     if (url.search || !(await requestIsEmpty(req))) return block(400, "invalid_claim_request");
@@ -144,21 +146,23 @@ export async function handle(req, env) {
     if (!supplied || supplied.length > 12288) return block(401, "authentication_required");
     try {
       const job = env.THREAD_JOBS.getByName("builder-claim:" + id);
-      const result = isRelease ? await job.releaseBuilder(id, supplied, suffix, ordinal)
+      const result = isEnrollment ? await job.enrollWorkflowRevision(id, suffix, ordinal, supplied)
+        : isRelease ? await job.releaseBuilder(id, supplied, suffix, ordinal)
         : isClaim ? await job.claimBuilder(id, supplied, suffix)
         : isCandidate ? await job.submitBuilderCandidate(id, suffix, supplied)
         : await job.receiveConfirmerVerdict(id, suffix, ordinal, extra[0], supplied);
       if (isClaim && result?.job_id === id && result.phase === "release_pending") {
         return json(409, result);
       }
-      if (result?.job_id === id && (isRelease ? result.phase === "released"
+      if (result?.job_id === id && (isEnrollment ? result.phase === "workflow_registered" && result.workflow_sha === suffix
+          && result.enrollment_run_id === ordinal : isRelease ? result.phase === "released"
           : isClaim ? result.phase === "claimed"
           : isCandidate ? result.phase === "candidate" && result.candidate_head === suffix
           : result.phase === "verdict_received" && result.candidate_head === suffix
             && result.verdict === ordinal && result.check_digest === extra[0])) {
         return json(isClaim ? 201 : 200, result);
       }
-      return block(403, isRelease ? "release_not_authorized_or_conflicting"
+      return block(403, isEnrollment ? "workflow_enrollment_not_authorized_or_conflicting" : isRelease ? "release_not_authorized_or_conflicting"
         : isClaim ? "claim_not_authorized_or_already_taken" : isCandidate ? "candidate_not_authorized_or_conflicting" : "verdict_not_authorized_or_conflicting");
     } catch {
       return block(503, "claim_not_verified");
