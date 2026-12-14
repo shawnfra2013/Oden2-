@@ -376,3 +376,26 @@ test("worker consumes owner enrollment after a signed hold, once and only with w
     assert.equal(await claimBuilder(storage, env, jobId, token(builder), o), null);
   } finally { db.close(); }
 });
+
+test("single owner-started parent verifies only its exact reusable Builder job", async () => {
+  const job = "a".repeat(32);
+  const p = { ...pin, orchestration: "owner-parent-v1", purpose: "builder-claim",
+    jobId: job, workflow: ".github/workflows/threader-approved-build.yml" };
+  const c = { ...claims,
+    aud: "threader:staging:builder-claim:" + job + ":" + pin.runId + ":" + pin.sourceRevision,
+    workflow_ref: pin.repository + "/.github/workflows/threader-staging-orchestration.yml@refs/heads/main",
+    job_workflow_ref: pin.repository + "/" + p.workflow + "@refs/heads/main",
+    job_workflow_sha: pin.workflowSha,
+    check_run_id: "9001" };
+  const journal = [];
+  const o = { ...options(), claimOnce: (...args) => { journal.push(args); return true; } };
+  assert.equal((await verifyGitHubRun(token(c), p, o)).checkRunId, "9001");
+  assert.equal(journal[0][0], pin.repositoryId + ":" + pin.runId + ":builder-claim:9001");
+  for (const bad of [
+    { check_run_id: undefined }, { check_run_id: "0" }, { job_workflow_sha: "f".repeat(40) },
+    { actor_id: "1" }, { job_workflow_ref: pin.repository + "/.github/workflows/threader-approved-confirm.yml@refs/heads/main" },
+    { workflow_ref: pin.repository + "/" + p.workflow + "@refs/heads/main" }, { run_attempt: "2" },
+  ]) assert.equal(await verifyGitHubRun(token({ ...c, ...bad }), p, o), null);
+  assert.equal(await verifyGitHubRun(token(c), { ...p, orchestration: undefined }, o), null);
+  assert.equal(journal.length, 1);
+});
