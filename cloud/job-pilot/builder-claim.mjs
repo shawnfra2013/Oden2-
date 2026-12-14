@@ -55,6 +55,9 @@ export async function enrollWorkflowRevision(storage, env, id, workflowSha, enro
     trace("staging_plan_rejected");
     return null;
   }
+  const automatic = plan.releaseMode === "owner-enrollment";
+  if (automatic && (!revision(plan.confirmerCandidateHead)
+      || !/^[a-f0-9]{64}$/.test(plan.confirmerCheckDigest ?? "") || env.THREAD_BUILDER_WATCHDOG !== "1")) return null;
   const pin = { ...plan, purpose: "workflow-enrollment", workflowSha, runId: enrollmentRun,
     actorId: plan.releaseActorId, workflow: ".github/workflows/threader-approved-release.yml" };
   let receipt = null;
@@ -62,7 +65,9 @@ export async function enrollWorkflowRevision(storage, env, id, workflowSha, enro
     diagnose: trace,
     claimOnce: () => storage.transactionSync(() => {
       const expected = { job_id: id, revision: plan.sourceRevision, workflow_sha: workflowSha,
-        enrollment_run_id: enrollmentRun, expires_at: plan.expiresAt, phase: "workflow_registered" };
+        enrollment_run_id: enrollmentRun, expires_at: plan.expiresAt, phase: "workflow_registered",
+        ...(automatic ? { release_authority: "owner-enrollment", candidate_head: plan.confirmerCandidateHead,
+          check_digest: plan.confirmerCheckDigest } : {}) };
       storage.sql.exec(
         "INSERT INTO workflow_enrollment (id, payload) VALUES (?, ?) ON CONFLICT(id) DO NOTHING",
         id, JSON.stringify(expected),
@@ -94,7 +99,7 @@ function claimPlan(storage, env, id, now, proposed) {
 export async function claimBuilder(storage, env, id, token, options = {}) {
   const now = options.now ?? Math.floor(Date.now() / 1000);
   const pin = claimPlan(storage, env, id, now, options.proposedRun);
-  if (!pin) return null;
+  if (!pin || (pin.releaseMode === "owner-enrollment" && env.THREAD_BUILDER_WATCHDOG !== "1")) return null;
   let receipt = null;
   const verified = await verifyGitHubRun(token, pin, {
     ...options,
@@ -243,9 +248,41 @@ export function consumeConfirmerVerdict(storage, clock = () => new Date().toISOS
   });
 }
 
+// Internal only: a verified Builder hold wakes the Worker, but the earlier owner
+// enrollment supplies authority. A Builder token alone cannot grant a release.
+export function authorizeHeldBuilder(storage, env, id, pending, now = Math.floor(Date.now() / 1000)) {
+  if (pending?.phase !== "release_pending" || pending.job_id !== id || !runId(pending.workflow_run_id)
+      || env.THREAD_BUILDER_WATCHDOG !== "1") return null;
+  return storage.transactionSync(() => {
+    const plan = approvedWorkflowPlan(storage, env, id, now);
+    if (plan?.workflowRegistration !== "github-action" || plan.releaseMode !== "owner-enrollment"
+        || pending.revision !== plan.sourceRevision) return null;
+    const read = (table) => {
+      const row = storage.sql.exec("SELECT payload FROM " + table + " WHERE id = ?", id).toArray()[0];
+      return row && JSON.parse(row.payload);
+    };
+    const enrolled = read("workflow_enrollment");
+    const held = read("builder_held");
+    if (enrolled?.release_authority !== "owner-enrollment" || !runId(enrolled.enrollment_run_id)
+        || enrolled.enrollment_run_id === pending.workflow_run_id
+        || enrolled.candidate_head !== plan.confirmerCandidateHead || enrolled.check_digest !== plan.confirmerCheckDigest
+        || !held || held.builder_run_id !== pending.workflow_run_id || !Number.isSafeInteger(held.expires_at)
+        || held.expires_at <= now || stagingHandoff({enrollment: enrolled, held}).action !== "release_exact_builder") return null;
+    const stable = { job_id: id, revision: plan.sourceRevision, builder_run_id: held.builder_run_id,
+      attempt: 1, release_run_id: enrolled.enrollment_run_id, expires_at: plan.expiresAt,
+      authority: "owner-enrollment", phase: "released" };
+    const entry = { ...stable, released_at: new Date(now * 1000).toISOString() };
+    storage.sql.exec("INSERT INTO builder_release (id, payload) VALUES (?, ?) ON CONFLICT(id) DO NOTHING",
+      id, JSON.stringify(entry));
+    const saved = read("builder_release");
+    return saved && Object.entries(stable).every(([key, value]) => saved[key] === value) ? saved : null;
+  });
+}
+
 export async function releaseBuilder(storage, env, id, token, options = {}) {
   const now = options.now ?? Math.floor(Date.now() / 1000);
   let plan = approvedWorkflowPlan(storage, env, id, now);
+  if (plan?.releaseMode === "owner-enrollment") return null;
   if (plan?.registration === "release-action") {
     if (plan.runId !== undefined || plan.releaseRunId !== undefined
         || !runId(options.proposedRun) || !runId(options.releaseRun)) return null;
