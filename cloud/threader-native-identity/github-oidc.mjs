@@ -155,7 +155,7 @@ export async function verifyGitHubRun(token, pin, {
     stage = "journal_commit";
     const replayScope = pin.repositoryId + ":" + pin.runId
       + (orchestrated ? ":" + pin.purpose + ":" + c.check_run_id : "");
-    if (await claimOnce(replayScope, c.jti, c.exp) !== true) return denied();
+    if (await claimOnce(replayScope, c.jti, c.exp, orchestrated ? c.check_run_id : undefined) !== true) return denied();
     return { runId: pin.runId, workflowSha: pin.workflowSha, sourceRevision: pin.sourceRevision,
       ...(orchestrated ? { checkRunId: c.check_run_id } : {}) };
   } catch {
