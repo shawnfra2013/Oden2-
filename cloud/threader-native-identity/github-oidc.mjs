@@ -51,76 +51,124 @@ export async function verifyGitHubRun(token, pin, {
   now = Math.floor(Date.now() / 1000),
   fetchKeys = (...args) => fetch(...args),
   claimOnce,
+  diagnose,
 } = {}) {
+  let stage = "input";
+  const denied = () => {
+    try { if (typeof diagnose === "function") diagnose(stage); } catch { /* no authorization change */ }
+    return null;
+  };
   if (typeof token !== "string" || token.length > 12288 || typeof claimOnce !== "function"
       || !Number.isSafeInteger(now) || !pin || !repoName.test(pin.repository ?? "")
       || !workflowPath.test(pin.workflow ?? "") || !sha.test(pin.workflowSha ?? "")
       || !sha.test(pin.sourceRevision ?? "")
-      || ![pin.repositoryId, pin.ownerId, pin.actorId, pin.runId].every((v) => typeof v === "string" && id.test(v))) return null;
+      || ![pin.repositoryId, pin.ownerId, pin.actorId, pin.runId].every((v) => typeof v === "string" && id.test(v))) return denied();
   try {
+    stage = "token_format";
     const parts = token.split(".");
-    if (parts.length !== 3) return null;
+    if (parts.length !== 3) return denied();
     const [h, p, s] = parts;
     const header = JSON.parse(utf8.decode(decode(h)));
     if (header?.alg !== "RS256" || typeof header.kid !== "string" || !safePart.test(header.kid)
         || header.kid.length > 160 || (header.typ !== undefined && header.typ !== "JWT")
-        || Object.keys(header).some((k) => !["alg", "kid", "typ", "x5t", "x5t#S256"].includes(k))) return null;
+        || Object.keys(header).some((k) => !["alg", "kid", "typ", "x5t", "x5t#S256"].includes(k))) return denied();
     const c = JSON.parse(utf8.decode(decode(p)));
+    stage = "approved_identity_scope";
     const buildClaim = pin.purpose === "builder-claim";
     const buildResult = pin.purpose === "builder-result";
     const confirm = pin.purpose === "confirmer-verdict";
     const release = pin.purpose === "builder-release";
-    if (pin.purpose !== undefined && !buildClaim && !buildResult && !confirm && !release) return null;
+    const enroll = pin.purpose === "workflow-enrollment";
+    const stagingGrant = pin.purpose === "staging-promotion-grant";
+    if (stagingGrant && (pin.stageProof === true
+        || pin.workflow !== ".github/workflows/threader-staging-authenticator.yml"
+        || pin.worker !== "thread-supervised-job-pilot"
+        || !/^[a-f0-9]{32}$/.test(pin.jobId ?? "")
+        || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(pin.version ?? "")
+        || !Number.isSafeInteger(pin.approvalExpiresAt) || pin.approvalExpiresAt <= now
+        || pin.approvalExpiresAt - now > 3600)) return denied();
+    if (enroll && (pin.stageProof === true || !/^[a-f0-9]{32}$/.test(pin.jobId ?? "")
+        || pin.workflow !== ".github/workflows/threader-approved-release.yml")) return denied();
+    if (pin.purpose !== undefined && !buildClaim && !buildResult && !confirm && !release && !enroll && !stagingGrant) return denied();
     const proof = pin.stageProof === true;
+    // Explicit server-owned mode for reusable jobs inside one owner-started run.
+    // This binds a stage identity; it never authorizes a job or bypasses its journal.
+    const orchestrated = pin.orchestration === "owner-parent-v1";
+    if (pin.orchestration !== undefined && (!orchestrated || proof
+        || !(enroll || buildClaim || buildResult || confirm))) return denied();
     if ((buildClaim || buildResult) && (proof || !/^[a-f0-9]{32}$/.test(pin.jobId ?? "")
-                      || pin.workflow !== ".github/workflows/threader-approved-build.yml")) return null;
-    if (proof && pin.workflow !== ".github/workflows/threader-native-wake-proof.yml") return null;
+                      || pin.workflow !== ".github/workflows/threader-approved-build.yml")) return denied();
+    if (proof && pin.workflow !== ".github/workflows/threader-native-wake-proof.yml") return denied();
     if (confirm && (proof || !/^[a-f0-9]{32}$/.test(pin.jobId ?? "")
                     || pin.workflow !== ".github/workflows/threader-approved-confirm.yml"
                     || !["PASS", "FAIL"].includes(pin.verdict)
-                    || !/^[a-f0-9]{64}$/.test(pin.checkDigest ?? ""))) return null;
+                    || !/^[a-f0-9]{64}$/.test(pin.checkDigest ?? ""))) return denied();
     if (release && (proof || !/^[a-f0-9]{32}$/.test(pin.jobId ?? "")
                     || pin.workflow !== ".github/workflows/threader-approved-release.yml"
                     || typeof pin.builderRunId !== "string" || !id.test(pin.builderRunId)
-                    || pin.builderRunId === pin.runId)) return null;
-    if ((buildResult || confirm) && (!sha.test(pin.candidateHead ?? "") || pin.candidateHead === pin.sourceRevision)) return null;
+                    || pin.builderRunId === pin.runId)) return denied();
+    if ((buildResult || confirm) && (!sha.test(pin.candidateHead ?? "") || pin.candidateHead === pin.sourceRevision)) return denied();
     const ref = proof ? "refs/heads/dev/thread-receipt-wake" : "refs/heads/main";
     const [owner, repo] = pin.repository.split("/");
     const subjects = ["repo:" + pin.repository + ":ref:" + ref,
       "repo:" + owner + "@" + pin.ownerId + "/" + repo + "@" + pin.repositoryId + ":ref:" + ref];
     const expected = {
-      iss: issuer, aud: buildClaim || buildResult || confirm || release
+      iss: issuer, aud: buildClaim || buildResult || confirm || release || enroll || stagingGrant
         ? "threader:staging:" + pin.purpose + ":" + pin.jobId + ":" + pin.runId + ":" + pin.sourceRevision
           + (buildResult || confirm ? ":" + pin.candidateHead : "")
           + (confirm ? ":" + pin.verdict + ":" + pin.checkDigest : "")
           + (release ? ":" + pin.builderRunId : "")
+          + (stagingGrant ? ":" + pin.worker + ":" + pin.version : "")
         : "threader:staging:source-check:" + pin.runId + ":" + pin.sourceRevision,
       repository: pin.repository, repository_id: pin.repositoryId, repository_owner_id: pin.ownerId,
       repository_visibility: "private", actor_id: pin.actorId, ref, ref_type: "branch",
       event_name: proof ? "push" : "workflow_dispatch", run_attempt: "1", run_id: pin.runId,
-      sha: pin.workflowSha, workflow_sha: pin.workflowSha, workflow_ref: pin.repository + "/" + pin.workflow + "@" + ref,
+      sha: pin.workflowSha, workflow_sha: pin.workflowSha, workflow_ref: pin.repository + "/" + (orchestrated
+        ? ".github/workflows/threader-staging-orchestration.yml" : pin.workflow) + "@" + ref,
+      ...(orchestrated ? { job_workflow_ref: pin.repository + "/" + pin.workflow + "@" + ref,
+        job_workflow_sha: pin.workflowSha } : {}),
       runner_environment: "github-hosted",
     };
+    if (orchestrated && (typeof c?.check_run_id !== "string" || !id.test(c.check_run_id))) return denied();
     if (!c || !subjects.includes(c.sub) || Object.entries(expected).some(([k, v]) => c[k] !== v)
         || ![c.iat, c.nbf, c.exp].every(Number.isSafeInteger)
         || c.iat > now || c.nbf > now || c.exp <= now
         || c.exp <= c.iat || c.exp <= c.nbf || c.exp - c.iat > 600 || now - c.iat > 600
-        || typeof c.jti !== "string" || !/^[A-Za-z0-9_.-]{16,160}$/.test(c.jti)) return null;
-    const fetched = await fetchKeys(jwks, { redirect: "error", cache: "no-store", signal: AbortSignal.timeout(3000) });
+        || typeof c.jti !== "string" || !/^[A-Za-z0-9_.-]{16,160}$/.test(c.jti)) return denied();
+    stage = "issuer_keys_fetch";
+    // Reject redirects without depending on a Workers compatibility flag.
+    const fetched = await fetchKeys(jwks, { redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(3000) });
+    if (fetched.status >= 300 && fetched.status < 400) {
+      stage = "issuer_keys_redirect";
+      return denied();
+    }
+    if (!fetched.ok) {
+      stage = "issuer_keys_http";
+      return denied();
+    }
+    stage = "issuer_keys_response";
     const keys = await readKeys(fetched);
+    stage = "issuer_key_selection";
     const matching = keys?.filter((k) => k?.kid === header.kid) ?? [];
     const key = matching.length === 1 ? matching[0] : null;
     if (key?.kty !== "RSA" || key.alg !== "RS256" || key.use !== "sig"
-        || typeof key.n !== "string" || typeof key.e !== "string") return null;
+        || typeof key.n !== "string" || typeof key.e !== "string") return denied();
     const n = decode(key.n).length;
-    if (n < 256 || n > 1024 || key.e !== "AQAB") return null;
+    if (n < 256 || n > 1024 || key.e !== "AQAB") return denied();
+    stage = "issuer_key_import";
     const imported = await crypto.subtle.importKey("jwk", {
       kty: "RSA", n: key.n, e: key.e, alg: "RS256", ext: true,
     }, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
-    if (!await crypto.subtle.verify("RSASSA-PKCS1-v1_5", imported, decode(s), writer.encode(h + "." + p))) return null;
-    if (await claimOnce(pin.repositoryId + ":" + pin.runId, c.jti, c.exp) !== true) return null;
-    return { runId: pin.runId, workflowSha: pin.workflowSha, sourceRevision: pin.sourceRevision };
+    stage = "signature_verification";
+    if (!await crypto.subtle.verify("RSASSA-PKCS1-v1_5", imported, decode(s), writer.encode(h + "." + p))) return denied();
+    stage = "journal_commit";
+    const replayScope = stagingGrant ? pin.repositoryId + ":staging-promotion:" + pin.jobId
+      : pin.repositoryId + ":" + pin.runId + (orchestrated ? ":" + pin.purpose + ":" + c.check_run_id : "");
+    if (stagingGrant && c.exp > pin.approvalExpiresAt) return denied();
+    if (await claimOnce(replayScope, c.jti, c.exp, orchestrated ? c.check_run_id : undefined) !== true) return denied();
+    return { runId: pin.runId, workflowSha: pin.workflowSha, sourceRevision: pin.sourceRevision,
+      ...(orchestrated ? { checkRunId: c.check_run_id } : {}) };
   } catch {
-    return null;
+    return denied();
   }
 }

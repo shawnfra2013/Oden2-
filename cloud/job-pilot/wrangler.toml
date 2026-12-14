@@ -9,6 +9,10 @@ THREAD_JOB_PILOT = "0"
 THREAD_SNAPSHOT_INTAKE = "0"
 THREAD_REPORT_PILOT = "0"
 THREAD_NOTICE_PILOT = "0"
+THREAD_STAGING_PROMOTION_PROBE = "0"
+
+[version_metadata]
+binding = "THREAD_STAGING_VERSION"
 
 [[durable_objects.bindings]]
 name = "THREAD_JOBS"

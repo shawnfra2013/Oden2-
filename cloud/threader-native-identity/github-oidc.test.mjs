@@ -1,10 +1,10 @@
-import { initCodingWatch } from "../job-pilot/coding-watchdog.mjs";
+import { armCodingWatch, initCodingWatch } from "../job-pilot/coding-watchdog.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { handle } from "../job-pilot/route.mjs";
-import { claimBuilder, initBuilderClaims, submitBuilderCandidate, receiveConfirmerVerdict, consumeConfirmerVerdict, releaseBuilder } from "../job-pilot/builder-claim.mjs";
+import { authorizeHeldBuilder, enrollWorkflowRevision, claimBuilder, initBuilderClaims, submitBuilderCandidate, receiveConfirmerVerdict, consumeConfirmerVerdict, releaseBuilder } from "../job-pilot/builder-claim.mjs";
 import { verifyGitHubRun } from "./github-oidc.mjs";
 
 const keys = generateKeyPairSync("rsa", { modulusLength: 2048 });
@@ -30,7 +30,7 @@ const options = () => {
   const seen = new Set();
   return { now, fetchKeys: async (url, init) => {
     assert.equal(url, "https://token.actions.githubusercontent.com/.well-known/jwks");
-    assert.equal(init.redirect, "error");
+    assert.equal(init.redirect, "manual");
     return Response.json({ keys: [key] });
   }, claimOnce: async (run, id, expires) => {
     assert.equal(run, pin.repositoryId + ":" + pin.runId);
@@ -236,4 +236,257 @@ test("builder is bound to its job, separate from check-only identity, and can cl
   } finally {
     db.close();
   }
+});
+
+test("explicit GitHub workflow enrollment is job-bound and immutable", async () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    const storage = { sql: { exec(sql, ...args) {
+      if (/^CREATE/.test(sql)) { db.exec(sql); return { toArray: () => [] }; }
+      const st = db.prepare(sql);
+      if (/^SELECT/.test(sql) || / RETURNING /.test(sql)) return { toArray: () => st.all(...args) };
+      st.run(...args); return { toArray: () => [] };
+    } }, transactionSync(fn) {
+      db.exec("BEGIN"); try { const result = fn(); db.exec("COMMIT"); return result; }
+      catch (e) { db.exec("ROLLBACK"); throw e; }
+    } };
+    initBuilderClaims(storage.sql);
+    const jobId = "3".repeat(32), scope = { ...pin, jobId, purpose: "builder-claim", issue: 190,
+      releaseActorId: pin.actorId, expiresAt: now + 1200, workflowRegistration: "github-action",
+      registration: "release-action", workflow: ".github/workflows/threader-approved-build.yml" };
+    delete scope.workflowSha;
+    delete scope.runId;
+    const env = { THREAD_BUILDER_STAGING: "1", THREAD_BUILDER_PLAN: JSON.stringify(scope) };
+    const enrollment = { ...claims, run_id: "82",
+      aud: "threader:staging:workflow-enrollment:" + jobId + ":82:" + pin.sourceRevision,
+      workflow_ref: pin.repository + "/.github/workflows/threader-approved-release.yml@refs/heads/main" };
+    const builder = { ...claims, run_id: "80",
+      aud: "threader:staging:builder-claim:" + jobId + ":80:" + pin.sourceRevision,
+      workflow_ref: pin.repository + "/.github/workflows/threader-approved-build.yml@refs/heads/main" };
+    const o = { ...options(), proposedRun: "80" };
+    const submit = (c, sha = pin.workflowSha, run = "82", config = env) =>
+      enrollWorkflowRevision(storage, config, jobId, sha, run, token(c), o);
+    assert.equal(await claimBuilder(storage, env, jobId, token(builder), o), null);
+    assert.equal(await submit(builder), null);
+    assert.equal(await submit({ ...enrollment, actor_id: "1" }), null);
+    assert.equal(await submit(enrollment, "c".repeat(40)), null);
+    assert.equal(await submit(enrollment, pin.workflowSha, "82", { ...env, THREAD_BUILDER_STAGING: "0" }), null);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM workflow_enrollment").get().n, 0);
+    const registered = await submit(enrollment);
+    assert.equal(registered.workflow_sha, pin.workflowSha);
+    assert.deepEqual(await submit(enrollment), registered);
+    const release = { ...enrollment, run_id: "83",
+      aud: "threader:staging:builder-release:" + jobId + ":83:" + pin.sourceRevision + ":80" };
+    const approval = { ...o, releaseRun: "83" };
+    assert.equal(await releaseBuilder(storage, env, jobId, token(release), approval), null);
+    assert.equal(await submit({ ...enrollment, sha: "c".repeat(40), workflow_sha: "c".repeat(40) }, "c".repeat(40)), null);
+    assert.equal((await claimBuilder(storage, env, jobId, token(builder), o)).phase, "release_pending");
+    assert.equal(await claimBuilder(storage, env, jobId, token({ ...builder, sha: "c".repeat(40),
+      workflow_sha: "c".repeat(40) }), o), null);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM builder_claim").get().n, 0);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM builder_release").get().n, 0);
+    assert.equal(await releaseBuilder(storage, env, jobId, token(release), { ...approval, now: now + 60 }), null);
+    assert.equal((await releaseBuilder(storage, env, jobId, token(release), approval)).builder_run_id, "80");
+    assert.equal((await claimBuilder(storage, env, jobId, token(builder), o)).phase, "claimed");
+  } finally { db.close(); }
+});
+
+test("redacted diagnostics distinguish scope, key lookup, signature, and journal", async () => {
+  const steps = [];
+  const o = { ...options(), diagnose: (stage) => steps.push(stage) };
+  assert.equal(await verifyGitHubRun(token({ ...claims, aud: "do-not-print" }), pin, o), null);
+  assert.equal(await verifyGitHubRun(token(), pin, { ...o,
+    fetchKeys: async () => { throw Error("do-not-print"); },
+  }), null);
+  assert.equal(await verifyGitHubRun(token(claims, {...head, kid:"not-a-key"}), pin, o), null);
+  const other = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  assert.equal(await verifyGitHubRun(token(claims, head, other.privateKey), pin, o), null);
+  assert.equal(await verifyGitHubRun(token(), pin, {...o, claimOnce: async () => false}), null);
+  assert.deepEqual(steps, ["approved_identity_scope", "issuer_keys_fetch", "issuer_key_selection",
+    "signature_verification", "journal_commit"]);
+});
+
+test("public issuer key lookup rejects redirect without a second request", async () => {
+  const reasons = [];
+  let fetches = 0;
+  const r = await verifyGitHubRun(token(), pin, {...options(),
+    diagnose: (reason) => reasons.push(reason),
+    fetchKeys: async (url, init) => {
+      fetches++;
+      assert.equal(url, "https://token.actions.githubusercontent.com/.well-known/jwks");
+      assert.equal(init.redirect, "manual");
+      return new Response(null, {status: 302, headers: {Location: "https://unexpected.invalid"}});
+    },
+    claimOnce: () => { throw Error("must never authorize"); }
+  });
+  assert.equal(r, null);
+  assert.equal(fetches, 1);
+  assert.deepEqual(reasons, ["issuer_keys_redirect"]);
+});
+
+test("worker consumes owner enrollment after a signed hold, once and only with watchdog", async () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    const storage = { sql: { exec(sql, ...args) {
+      if (/^CREATE/.test(sql)) { db.exec(sql); return { toArray: () => [] }; }
+      const st = db.prepare(sql);
+      if (/^SELECT/.test(sql) || / RETURNING /.test(sql)) return { toArray: () => st.all(...args) };
+      st.run(...args); return { toArray: () => [] };
+    } }, transactionSync(fn) {
+      db.exec("BEGIN"); try { const result = fn(); db.exec("COMMIT"); return result; }
+      catch (e) { db.exec("ROLLBACK"); throw e; }
+    } };
+    initBuilderClaims(storage.sql);
+    initCodingWatch(storage.sql);
+    const jobId = "3".repeat(32), scope = { ...pin, jobId, purpose: "builder-claim", issue: 190,
+      releaseActorId: pin.actorId, expiresAt: now + 1200, workflowRegistration: "github-action",
+      registration: "release-action", releaseMode: "owner-enrollment", confirmerCandidateHead: "c".repeat(40),
+      confirmerCheckDigest: "d".repeat(64), workflow: ".github/workflows/threader-approved-build.yml" };
+    delete scope.workflowSha;
+    delete scope.runId;
+    const env = { THREAD_BUILDER_STAGING: "1", THREAD_BUILDER_WATCHDOG: "1", THREAD_BUILDER_PLAN: JSON.stringify(scope) };
+    const enrollment = { ...claims, run_id: "82",
+      aud: "threader:staging:workflow-enrollment:" + jobId + ":82:" + pin.sourceRevision,
+      workflow_ref: pin.repository + "/.github/workflows/threader-approved-release.yml@refs/heads/main" };
+    const builder = { ...claims, run_id: "80",
+      aud: "threader:staging:builder-claim:" + jobId + ":80:" + pin.sourceRevision,
+      workflow_ref: pin.repository + "/.github/workflows/threader-approved-build.yml@refs/heads/main" };
+    const o = { ...options(), proposedRun: "80" };
+    const submit = (c, sha = pin.workflowSha, run = "82", config = env) =>
+      enrollWorkflowRevision(storage, config, jobId, sha, run, token(c), o);
+    const simulated = {phase:"release_pending", job_id:jobId, revision:pin.sourceRevision, workflow_run_id:"80"};
+    assert.equal(authorizeHeldBuilder(storage, env, jobId, simulated, now), null);
+    assert.equal(await submit(builder), null);
+    const authority = await submit(enrollment);
+    assert.equal(authority.release_authority, "owner-enrollment");
+    assert.equal(authorizeHeldBuilder(storage, env, jobId, simulated, now), null);
+    const held = await claimBuilder(storage, env, jobId, token(builder), o);
+    assert.equal(held.phase, "release_pending");
+    assert.equal(authorizeHeldBuilder(storage, env, jobId, {...held, workflow_run_id:"81"}, now), null);
+    assert.equal(authorizeHeldBuilder(storage, env, jobId, held, now+60), null);
+    const release = authorizeHeldBuilder(storage, env, jobId, held, now);
+    assert.equal(release.release_run_id, "82");
+    assert.equal(release.authority, "owner-enrollment");
+    assert.deepEqual(authorizeHeldBuilder(storage, env, jobId, held, now), release);
+    assert.equal((await claimBuilder(storage, env, jobId, token(builder), o)).phase, "release_pending");
+    let alarms = 0;
+    assert.equal(await armCodingWatch(storage, release, (d) => { assert.ok(d > now * 1000); alarms++; }, now * 1000), true);
+    assert.equal(alarms, 1);
+    assert.equal((await claimBuilder(storage, env, jobId, token(builder), o)).phase, "claimed");
+    assert.equal(await claimBuilder(storage, env, jobId, token(builder), o), null);
+  } finally { db.close(); }
+});
+
+test("single owner-started parent verifies only its exact reusable Builder job", async () => {
+  const job = "a".repeat(32);
+  const p = { ...pin, orchestration: "owner-parent-v1", purpose: "builder-claim",
+    jobId: job, workflow: ".github/workflows/threader-approved-build.yml" };
+  const c = { ...claims,
+    aud: "threader:staging:builder-claim:" + job + ":" + pin.runId + ":" + pin.sourceRevision,
+    workflow_ref: pin.repository + "/.github/workflows/threader-staging-orchestration.yml@refs/heads/main",
+    job_workflow_ref: pin.repository + "/" + p.workflow + "@refs/heads/main",
+    job_workflow_sha: pin.workflowSha,
+    check_run_id: "9001" };
+  const journal = [];
+  const o = { ...options(), claimOnce: (...args) => { journal.push(args); return true; } };
+  assert.equal((await verifyGitHubRun(token(c), p, o)).checkRunId, "9001");
+  assert.equal(journal[0][0], pin.repositoryId + ":" + pin.runId + ":builder-claim:9001");
+  for (const bad of [
+    { check_run_id: undefined }, { check_run_id: "0" }, { job_workflow_sha: "f".repeat(40) },
+    { actor_id: "1" }, { job_workflow_ref: pin.repository + "/.github/workflows/threader-approved-confirm.yml@refs/heads/main" },
+    { workflow_ref: pin.repository + "/" + p.workflow + "@refs/heads/main" }, { run_attempt: "2" },
+  ]) assert.equal(await verifyGitHubRun(token({ ...c, ...bad }), p, o), null);
+  assert.equal(await verifyGitHubRun(token(c), { ...p, orchestration: undefined }, o), null);
+  assert.equal(journal.length, 1);
+});
+
+test("one owner-started run keeps enrollment, Builder, and Confirmer jobs separate", async () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    const storage = { sql: { exec(sql, ...args) {
+      if (/^CREATE/.test(sql)) { db.exec(sql); return { toArray: () => [] }; }
+      const st = db.prepare(sql);
+      if (/^SELECT/.test(sql) || / RETURNING /.test(sql)) return { toArray: () => st.all(...args) };
+      st.run(...args); return { toArray: () => [] };
+    } }, transactionSync(fn) {
+      db.exec("BEGIN"); try { const result = fn(); db.exec("COMMIT"); return result; }
+      catch (e) { db.exec("ROLLBACK"); throw e; }
+    } };
+    initBuilderClaims(storage.sql);
+    initCodingWatch(storage.sql);
+    const jobId = "3".repeat(32), scope = { ...pin, jobId, purpose: "builder-claim", issue: 190,
+      orchestration: "owner-parent-v1", confirmerActorId: pin.actorId, releaseActorId: pin.actorId, expiresAt: now + 1200, workflowRegistration: "github-action",
+      registration: "release-action", releaseMode: "owner-enrollment", confirmerCandidateHead: "c".repeat(40),
+      confirmerCheckDigest: "d".repeat(64), workflow: ".github/workflows/threader-approved-build.yml" };
+    delete scope.workflowSha;
+    delete scope.runId;
+    const env = { THREAD_BUILDER_STAGING: "1", THREAD_BUILDER_WATCHDOG: "1", THREAD_BUILDER_PLAN: JSON.stringify(scope) };
+    const run = "82";
+    const head = scope.confirmerCandidateHead, digest = scope.confirmerCheckDigest;
+    const o = { ...options(), proposedRun: run };
+    const make = (purpose, lane, check, suffix = "", id = run) => token({
+      ...claims, run_id: id, check_run_id: check,
+      aud: "threader:staging:" + purpose + ":" + jobId + ":" + id + ":" + pin.sourceRevision + suffix,
+      workflow_ref: pin.repository + "/.github/workflows/threader-staging-orchestration.yml@refs/heads/main",
+      job_workflow_ref: pin.repository + "/.github/workflows/threader-approved-" + lane + ".yml@refs/heads/main",
+      job_workflow_sha: pin.workflowSha,
+    });
+    const claim = (check, id = run) => claimBuilder(storage, env, jobId,
+      make("builder-claim", "build", check, "", id), {...o, proposedRun: id});
+    assert.equal(await claim("9002"), null);
+    const registration = await enrollWorkflowRevision(storage, env, jobId, pin.workflowSha, run,
+      make("workflow-enrollment", "release", "9001"), o);
+    assert.equal(registration.enrollment_check_run_id, "9001");
+    assert.equal(await claim("9001"), null);
+    assert.equal(await claim("9002", "83"), null);
+    const hold = await claim("9002");
+    assert.equal(hold.phase, "release_pending");
+    assert.equal(await claim("9009"), null);
+    const release = authorizeHeldBuilder(storage, env, jobId, hold, now);
+    assert.equal(release.builder_check_run_id, "9002");
+    assert.equal((await claim("9002")).phase, "release_pending");
+    assert.equal(await armCodingWatch(storage, release, () => {}, now * 1000), true);
+    assert.equal((await claim("9002")).phase, "claimed");
+    const submit = (check) => submitBuilderCandidate(storage, env, jobId, head,
+      make("builder-result", "build", check, ":" + head), o);
+    assert.equal(await submit("9009"), null);
+    const result = await submit("9002");
+    assert.equal(result.builder_check_run_id, "9002");
+    const confirm = (lane, check) => receiveConfirmerVerdict(storage, env, jobId, head, "PASS", digest,
+      make("confirmer-verdict", lane, check, ":" + head + ":PASS:" + digest), o);
+    assert.equal(await confirm("confirm", "9001"), null);
+    assert.equal(await confirm("confirm", "9002"), null);
+    assert.equal(await confirm("build", "9003"), null);
+    const verdict = await confirm("confirm", "9003");
+    assert.equal(verdict.confirmer_check_run_id, "9003");
+    assert.equal(consumeConfirmerVerdict(storage).disposition, "ready_for_review");
+  } finally { db.close(); }
+});
+
+test("staging service identity binds exactly one approved job, Worker, version and revision", async () => {
+  const worker = "thread-supervised-job-pilot", jobId = "a".repeat(32);
+  const version = "11111111-1111-1111-1111-111111111111";
+  const workflow = ".github/workflows/threader-staging-authenticator.yml";
+  const p = { ...pin, purpose: "staging-promotion-grant", worker, jobId, version, workflow,
+    approvalExpiresAt: now + 600 };
+  const c = { ...claims, workflow_ref: pin.repository + "/" + workflow + "@refs/heads/main",
+    aud: "threader:staging:staging-promotion-grant:" + jobId + ":" + pin.runId + ":" +
+      pin.sourceRevision + ":" + worker + ":" + version };
+  const used = new Set();
+  const o = { ...options(), claimOnce: (key) => {
+    if (used.has(key)) return false;
+    used.add(key);
+    return true;
+  } };
+  const accepted = await verifyGitHubRun(token(c), p, o);
+  assert.equal(accepted.sourceRevision, pin.sourceRevision);
+  assert.deepEqual([...used], [pin.repositoryId + ":staging-promotion:" + jobId]);
+  for (const bad of [
+    { aud: c.aud.replace(worker, "production") }, { actor_id: "999" }, { run_attempt: "2" },
+    { workflow_ref: claims.workflow_ref }, { aud: c.aud.replace(version, "22222222-2222-2222-2222-222222222222") },
+  ]) assert.equal(await verifyGitHubRun(token({ ...c, ...bad }), p, o), null);
+  assert.equal(await verifyGitHubRun(token(c), { ...p, approvalExpiresAt: now }, o), null);
+  assert.equal(await verifyGitHubRun(token(c), { ...p, approvalExpiresAt: now + 1 }, o), null);
+  const retry = { ...c, run_id: "991", aud: c.aud.replace(":" + pin.runId + ":", ":991:") };
+  assert.equal(await verifyGitHubRun(token(retry), { ...p, runId: "991" }, o), null);
 });
