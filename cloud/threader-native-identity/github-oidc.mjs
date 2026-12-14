@@ -79,9 +79,17 @@ export async function verifyGitHubRun(token, pin, {
     const confirm = pin.purpose === "confirmer-verdict";
     const release = pin.purpose === "builder-release";
     const enroll = pin.purpose === "workflow-enrollment";
+    const stagingGrant = pin.purpose === "staging-promotion-grant";
+    if (stagingGrant && (pin.stageProof === true
+        || pin.workflow !== ".github/workflows/threader-staging-authenticator.yml"
+        || pin.worker !== "thread-supervised-job-pilot"
+        || !/^[a-f0-9]{32}$/.test(pin.jobId ?? "")
+        || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(pin.version ?? "")
+        || !Number.isSafeInteger(pin.approvalExpiresAt) || pin.approvalExpiresAt <= now
+        || pin.approvalExpiresAt - now > 3600)) return denied();
     if (enroll && (pin.stageProof === true || !/^[a-f0-9]{32}$/.test(pin.jobId ?? "")
         || pin.workflow !== ".github/workflows/threader-approved-release.yml")) return denied();
-    if (pin.purpose !== undefined && !buildClaim && !buildResult && !confirm && !release && !enroll) return denied();
+    if (pin.purpose !== undefined && !buildClaim && !buildResult && !confirm && !release && !enroll && !stagingGrant) return denied();
     const proof = pin.stageProof === true;
     // Explicit server-owned mode for reusable jobs inside one owner-started run.
     // This binds a stage identity; it never authorizes a job or bypasses its journal.
@@ -105,11 +113,12 @@ export async function verifyGitHubRun(token, pin, {
     const subjects = ["repo:" + pin.repository + ":ref:" + ref,
       "repo:" + owner + "@" + pin.ownerId + "/" + repo + "@" + pin.repositoryId + ":ref:" + ref];
     const expected = {
-      iss: issuer, aud: buildClaim || buildResult || confirm || release || enroll
+      iss: issuer, aud: buildClaim || buildResult || confirm || release || enroll || stagingGrant
         ? "threader:staging:" + pin.purpose + ":" + pin.jobId + ":" + pin.runId + ":" + pin.sourceRevision
           + (buildResult || confirm ? ":" + pin.candidateHead : "")
           + (confirm ? ":" + pin.verdict + ":" + pin.checkDigest : "")
           + (release ? ":" + pin.builderRunId : "")
+          + (stagingGrant ? ":" + pin.worker + ":" + pin.version : "")
         : "threader:staging:source-check:" + pin.runId + ":" + pin.sourceRevision,
       repository: pin.repository, repository_id: pin.repositoryId, repository_owner_id: pin.ownerId,
       repository_visibility: "private", actor_id: pin.actorId, ref, ref_type: "branch",
@@ -153,8 +162,9 @@ export async function verifyGitHubRun(token, pin, {
     stage = "signature_verification";
     if (!await crypto.subtle.verify("RSASSA-PKCS1-v1_5", imported, decode(s), writer.encode(h + "." + p))) return denied();
     stage = "journal_commit";
-    const replayScope = pin.repositoryId + ":" + pin.runId
-      + (orchestrated ? ":" + pin.purpose + ":" + c.check_run_id : "");
+    const replayScope = stagingGrant ? pin.repositoryId + ":staging-promotion:" + pin.jobId
+      : pin.repositoryId + ":" + pin.runId + (orchestrated ? ":" + pin.purpose + ":" + c.check_run_id : "");
+    if (stagingGrant && c.exp > pin.approvalExpiresAt) return denied();
     if (await claimOnce(replayScope, c.jti, c.exp, orchestrated ? c.check_run_id : undefined) !== true) return denied();
     return { runId: pin.runId, workflowSha: pin.workflowSha, sourceRevision: pin.sourceRevision,
       ...(orchestrated ? { checkRunId: c.check_run_id } : {}) };
