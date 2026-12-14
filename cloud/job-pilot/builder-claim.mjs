@@ -42,15 +42,24 @@ function approvedWorkflowPlan(storage, env, id, now) {
 
 export async function enrollWorkflowRevision(storage, env, id, workflowSha, enrollmentRun, token, options = {}) {
   const now = options.now ?? Math.floor(Date.now() / 1000);
+  const trace = (stage) => {
+    if (env.THREAD_STAGE_ENROLLMENT_TRACE === "1" && runId(enrollmentRun)) {
+      console.info("thread_stage_enrollment_trace", enrollmentRun, stage);
+    }
+  };
   const plan = activePlan(env, id, now);
   if (plan?.workflowRegistration !== "github-action" || plan.registration !== "release-action"
       || !runId(enrollmentRun) || !revision(workflowSha) || !revision(plan.sourceRevision)
       || !runId(plan.releaseActorId) || ["workflowSha", "releaseWorkflowSha", "confirmerWorkflowSha"]
-        .some((field) => plan[field] !== undefined)) return null;
+        .some((field) => plan[field] !== undefined)) {
+    trace("staging_plan_rejected");
+    return null;
+  }
   const pin = { ...plan, purpose: "workflow-enrollment", workflowSha, runId: enrollmentRun,
     actorId: plan.releaseActorId, workflow: ".github/workflows/threader-approved-release.yml" };
   let receipt = null;
   const verified = await verifyGitHubRun(token, pin, { ...options, now,
+    diagnose: trace,
     claimOnce: () => storage.transactionSync(() => {
       const expected = { job_id: id, revision: plan.sourceRevision, workflow_sha: workflowSha,
         enrollment_run_id: enrollmentRun, expires_at: plan.expiresAt, phase: "workflow_registered" };
@@ -65,6 +74,7 @@ export async function enrollWorkflowRevision(storage, env, id, workflowSha, enro
       return true;
     }),
   });
+  if (verified) trace("registered");
   return verified ? receipt : null;
 }
 
