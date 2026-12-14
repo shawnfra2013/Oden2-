@@ -138,7 +138,8 @@ def role_card(contract, *, role, job_id, attempt, policy_sha, candidate_sha=None
         result["handoff"] = {
             "next_roles": ["B", "C"],
             "max_review_rounds": contract["max_review_rounds"],
-            "rule": "Require matching evidence, named next owner, and receipt; no self-approval or scope expansion.",
+            "required_checks": list(contract["required_tests"]),
+            "rule": "Require exact evidence. Ping the next owner or report a blocker. Never widen scope or change the verdict.",
         }
     else:
         result["task_requirements"] = {
@@ -149,14 +150,14 @@ def role_card(contract, *, role, job_id, attempt, policy_sha, candidate_sha=None
             result["candidate_scope"] = list(contract["allowed_paths"])
             result["handoff"] = {
                 "next_role": "C",
-                "rule": "Submit the candidate SHA and evidence; do not approve your own patch.",
+                "rule": "Stay in scope; never edit independent checks or approve your own patch. Send the candidate SHA and evidence.",
             }
         else:
             result["candidate_sha"] = candidate_sha
             result["expected_changed_paths"] = list(contract["allowed_paths"])
             result["handoff"] = {
                 "next_role": "O",
-                "rule": "Verify independently; do not edit. A missing or skipped check is not a pass.",
+                "rule": "Verify the exact candidate independently; never edit it. Missing, skipped, or stale evidence cannot pass.",
             }
     return result
 
