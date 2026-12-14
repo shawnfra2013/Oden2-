@@ -1,9 +1,11 @@
 // Source-only staging claim. This stores admission, not execution or a wake.
 import { matchesCodingWatch, readCodingWatch } from "./coding-watchdog.mjs";
+import { stagingHandoff } from "./staging-handoff.mjs";
 import { validId } from "./job.mjs";
 import { verifyGitHubRun } from "../threader-native-identity/github-oidc.mjs";
 
 export function initBuilderClaims(sql) {
+  sql.exec("CREATE TABLE IF NOT EXISTS builder_held (id TEXT PRIMARY KEY, payload TEXT NOT NULL)");
   sql.exec("CREATE TABLE IF NOT EXISTS workflow_enrollment (id TEXT PRIMARY KEY, payload TEXT NOT NULL)");
   sql.exec("CREATE TABLE IF NOT EXISTS builder_release (id TEXT PRIMARY KEY, payload TEXT NOT NULL)");
   sql.exec("CREATE TABLE IF NOT EXISTS builder_claim (id TEXT PRIMARY KEY, payload TEXT NOT NULL)");
@@ -90,6 +92,16 @@ export async function claimBuilder(storage, env, id, token, options = {}) {
     claimOnce: () => storage.transactionSync(() => {
       const row = storage.sql.exec("SELECT payload FROM builder_release WHERE id = ?", id).toArray()[0];
       if (!row) {
+        if (pin.workflowRegistration === "github-action") {
+          const held = { job_id: id, workflow_sha: pin.workflowSha, builder_run_id: pin.runId,
+            expires_at: Math.min(pin.expiresAt, now + 60), state: "waiting_for_release" };
+          storage.sql.exec("INSERT INTO builder_held (id, payload) VALUES (?, ?) ON CONFLICT(id) DO NOTHING",
+            id, JSON.stringify(held));
+          const prior = storage.sql.exec("SELECT payload FROM builder_held WHERE id = ?", id).toArray()[0];
+          const saved = prior && JSON.parse(prior.payload);
+          if (saved?.builder_run_id !== pin.runId || saved?.workflow_sha !== pin.workflowSha
+              || !Number.isSafeInteger(saved?.expires_at) || saved.expires_at <= now) return false;
+        }
         // This signed run matches the plan but has not been released.
         // Do not write a claim or grant permission to run.
         receipt = { job_id: id, revision: pin.sourceRevision,
@@ -244,6 +256,17 @@ export async function releaseBuilder(storage, env, id, token, options = {}) {
     claimOnce: () => storage.transactionSync(() => {
       const stable = { job_id: id, revision: plan.sourceRevision, builder_run_id: plan.runId,
         attempt: 1, release_run_id: pin.runId, expires_at: plan.expiresAt, phase: "released" };
+      if (plan.workflowRegistration === "github-action") {
+        const priorRelease = storage.sql.exec("SELECT payload FROM builder_release WHERE id = ?", id).toArray()[0];
+        if (!priorRelease) {
+          const row = storage.sql.exec("SELECT payload FROM builder_held WHERE id = ?", id).toArray()[0];
+          const held = row && JSON.parse(row.payload);
+          if (!held || held.builder_run_id !== plan.runId
+              || !Number.isSafeInteger(held.expires_at) || held.expires_at <= now
+              || stagingHandoff({ enrollment: { job_id: id, workflow_sha: plan.workflowSha }, held })
+                .action !== "release_exact_builder") return false;
+        }
+      }
       const proposed = { ...stable, released_at: new Date(now * 1000).toISOString() };
       storage.sql.exec(
         "INSERT INTO builder_release (id, payload) VALUES (?, ?) ON CONFLICT(id) DO NOTHING RETURNING id",
