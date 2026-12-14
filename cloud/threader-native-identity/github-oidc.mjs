@@ -83,6 +83,11 @@ export async function verifyGitHubRun(token, pin, {
         || pin.workflow !== ".github/workflows/threader-approved-release.yml")) return denied();
     if (pin.purpose !== undefined && !buildClaim && !buildResult && !confirm && !release && !enroll) return denied();
     const proof = pin.stageProof === true;
+    // Explicit server-owned mode for reusable jobs inside one owner-started run.
+    // This binds a stage identity; it never authorizes a job or bypasses its journal.
+    const orchestrated = pin.orchestration === "owner-parent-v1";
+    if (pin.orchestration !== undefined && (!orchestrated || proof
+        || !(enroll || buildClaim || buildResult || confirm))) return denied();
     if ((buildClaim || buildResult) && (proof || !/^[a-f0-9]{32}$/.test(pin.jobId ?? "")
                       || pin.workflow !== ".github/workflows/threader-approved-build.yml")) return denied();
     if (proof && pin.workflow !== ".github/workflows/threader-native-wake-proof.yml") return denied();
@@ -109,9 +114,13 @@ export async function verifyGitHubRun(token, pin, {
       repository: pin.repository, repository_id: pin.repositoryId, repository_owner_id: pin.ownerId,
       repository_visibility: "private", actor_id: pin.actorId, ref, ref_type: "branch",
       event_name: proof ? "push" : "workflow_dispatch", run_attempt: "1", run_id: pin.runId,
-      sha: pin.workflowSha, workflow_sha: pin.workflowSha, workflow_ref: pin.repository + "/" + pin.workflow + "@" + ref,
+      sha: pin.workflowSha, workflow_sha: pin.workflowSha, workflow_ref: pin.repository + "/" + (orchestrated
+        ? ".github/workflows/threader-staging-orchestration.yml" : pin.workflow) + "@" + ref,
+      ...(orchestrated ? { job_workflow_ref: pin.repository + "/" + pin.workflow + "@" + ref,
+        job_workflow_sha: pin.workflowSha } : {}),
       runner_environment: "github-hosted",
     };
+    if (orchestrated && (typeof c?.check_run_id !== "string" || !id.test(c.check_run_id))) return denied();
     if (!c || !subjects.includes(c.sub) || Object.entries(expected).some(([k, v]) => c[k] !== v)
         || ![c.iat, c.nbf, c.exp].every(Number.isSafeInteger)
         || c.iat > now || c.nbf > now || c.exp <= now
@@ -144,8 +153,11 @@ export async function verifyGitHubRun(token, pin, {
     stage = "signature_verification";
     if (!await crypto.subtle.verify("RSASSA-PKCS1-v1_5", imported, decode(s), writer.encode(h + "." + p))) return denied();
     stage = "journal_commit";
-    if (await claimOnce(pin.repositoryId + ":" + pin.runId, c.jti, c.exp) !== true) return denied();
-    return { runId: pin.runId, workflowSha: pin.workflowSha, sourceRevision: pin.sourceRevision };
+    const replayScope = pin.repositoryId + ":" + pin.runId
+      + (orchestrated ? ":" + pin.purpose + ":" + c.check_run_id : "");
+    if (await claimOnce(replayScope, c.jti, c.exp) !== true) return denied();
+    return { runId: pin.runId, workflowSha: pin.workflowSha, sourceRevision: pin.sourceRevision,
+      ...(orchestrated ? { checkRunId: c.check_run_id } : {}) };
   } catch {
     return denied();
   }
