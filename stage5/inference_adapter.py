@@ -44,26 +44,56 @@ sys.stdout.write(json.dumps({"answer": answer}))
 
 def run_bounded(command, payload, deadline=DEADLINE_SECONDS):
     """Execute one child process with a wall-clock deadline."""
-    proc = subprocess.Popen(
-        command,
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL,
-        start_new_session=True,
-    )
+    windows = os.name == "nt"
+    job = None
+    proc = None
+    if windows:
+        from windows_worker_job import WindowsWorkerJob
+        job = WindowsWorkerJob()
     try:
-        output, _ = proc.communicate(
-            input=json.dumps(payload).encode(),
-            timeout=deadline,
+        proc = subprocess.Popen(
+            command,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            start_new_session=not windows,
         )
-    except subprocess.TimeoutExpired as exc:
-        os.killpg(proc.pid, signal.SIGKILL)
-        proc.communicate()
-        raise TimeoutError("Inference deadline exceeded") from exc
+        if job:
+            # The fixed inference worker reads stdin before doing any work.
+            try:
+                job.attach(proc.pid)
+            except OSError:
+                if proc.poll() is None:
+                    proc.kill()
+                    proc.wait(timeout=3)
+                    raise RuntimeError("Could not contain the Windows inference worker") from None
+        try:
+            output, _ = proc.communicate(input=json.dumps(payload).encode(), timeout=deadline)
+        except subprocess.TimeoutExpired as exc:
+            if job:
+                job.close()
+            else:
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+            try:
+                proc.communicate(timeout=3)
+            except subprocess.TimeoutExpired as cleanup:
+                raise RuntimeError("Inference worker cleanup did not finish") from cleanup
+            raise TimeoutError("Inference deadline exceeded") from exc
     finally:
-        if proc.poll() is None:
-            os.killpg(proc.pid, signal.SIGKILL)
-            proc.communicate()
+        if job:
+            job.close()
+        if proc is not None and proc.poll() is None:
+            if windows:
+                proc.kill()
+            else:
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+            proc.wait(timeout=3)
 
     if proc.returncode != 0:
         raise RuntimeError("Inference subprocess failed")
