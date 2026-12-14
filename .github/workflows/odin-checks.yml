@@ -4,13 +4,21 @@ on:
   push:
     branches: ["main"]
   pull_request:
-    branches: ["main"]
+    branches: ["main", "dev/220-workers-ai-free-probe", "thread/staging-builder-claim"]
 
 permissions:
   contents: read
 
 jobs:
   validate:
+    if: >-
+      github.event_name != 'pull_request' || github.base_ref == 'main' ||
+      (github.base_ref == 'dev/220-workers-ai-free-probe' &&
+       github.head_ref == 'thread/staging-builder-claim' &&
+       github.event.pull_request.head.repo.id == github.event.repository.id) ||
+      (github.base_ref == 'thread/staging-builder-claim' &&
+       github.head_ref == 'thread/test-one-late-pending-candidate' &&
+       github.event.pull_request.head.repo.id == github.event.repository.id)
     name: Validate Odin Project
     runs-on: ubuntu-latest
 
@@ -83,7 +91,7 @@ jobs:
           node-version: "22"
 
       - name: Test Thread Cloudflare Worker offline
-        run: node --test cloud/worker/index.test.mjs cloud/job-pilot/job.test.mjs
+        run: node --test cloud/worker/index.test.mjs cloud/job-pilot/job.test.mjs cloud/job-pilot/release-wait.test.mjs cloud/threader-native-identity/github-oidc.test.mjs
 
       - name: Install mobile dependencies
         run: npm ci --prefix mobile --no-audit --no-fund --ignore-scripts

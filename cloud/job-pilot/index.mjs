@@ -1,5 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { init, jobAction } from "./job.mjs";
+import { claimBuilder, initBuilderClaims, submitBuilderCandidate, receiveConfirmerVerdict, consumeConfirmerVerdict, releaseBuilder } from "./builder-claim.mjs";
+import { releaseWaiter } from "./release-wait.mjs";
 import { handle } from "./route.mjs";
 import { reportStatus, runReportAlarm, startReport } from "./report.mjs";
 import { initSnapshots, snapshotAction } from "./snapshot.mjs";
@@ -11,7 +13,37 @@ export class ThreadJob extends DurableObject {
     this.state = ctx;
     this.settings = env;
     init(this.storage.sql);
+    initBuilderClaims(this.storage.sql);
     initSnapshots(this.storage.sql);
+    this.releaseWait = releaseWaiter();
+  }
+
+  async releaseBuilder(id, token, proposedRun, releaseRun) {
+    const receipt = await releaseBuilder(this.storage, this.settings, id, token, { proposedRun, releaseRun });
+    if (receipt) this.releaseWait.notify(receipt.builder_run_id);
+    return receipt;
+  }
+
+  async claimBuilder(id, token, proposedRun) {
+    const pending = await claimBuilder(this.storage, this.settings, id, token, { proposedRun });
+    if (pending?.phase !== "release_pending") return pending;
+    const signaled = await this.releaseWait.wait(pending.workflow_run_id, () => {
+      const row = this.storage.sql.exec("SELECT id FROM builder_release WHERE id = ?", id).toArray()[0];
+      return row?.id === id;
+    });
+    // The signal isn't authority. Re-check the token and durable exact release.
+    return signaled ? claimBuilder(this.storage, this.settings, id, token, { proposedRun }) : pending;
+  }
+
+  submitBuilderCandidate(id, head, token) {
+    return submitBuilderCandidate(this.storage, this.settings, id, head, token);
+  }
+
+  receiveConfirmerVerdict(id, head, verdict, digest, token) {
+    return this.state.blockConcurrencyWhile(() => receiveConfirmerVerdict(
+      this.storage, this.settings, id, head, verdict, digest, token,
+      { arm: () => this.storage.setAlarm(Date.now()) },
+    ));
   }
 
   snapshot(action, id, value) {
@@ -27,7 +59,11 @@ export class ThreadJob extends DurableObject {
   }
 
   alarm() {
-    return this.state.blockConcurrencyWhile(() => runReportAlarm(this.storage, this.settings));
+    return this.state.blockConcurrencyWhile(async () => {
+      const staged = consumeConfirmerVerdict(this.storage);
+      if (staged) return staged;
+      return runReportAlarm(this.storage, this.settings);
+    });
   }
 
   invoke(action, id) {
