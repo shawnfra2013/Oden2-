@@ -12,7 +12,7 @@ import subprocess
 from pathlib import Path
 
 from scripts.odin_codespace import ROOT, sha_at
-from scripts.odin_task_contract import validate_contract
+from scripts.odin_task_contract import role_card, validate_contract
 
 MAX_BYTES = 16000
 
@@ -60,17 +60,22 @@ def repair_handoff(contract: dict, failure: dict, *, local_sha: str | None,
     checked = handoff(contract, local_sha=local_sha, clean=clean)
     allowed = {"job_id", "base_sha", "stage", "reason", "delivery"}
     if (not isinstance(failure, dict) or set(failure) != allowed
-            or not isinstance(failure["job_id"], str)
-            or not 0 < len(failure["job_id"]) <= 64
-            or not failure["job_id"].isascii() or not failure["job_id"].isalnum()
             or failure["base_sha"] != checked["expected_base_sha"]
             or failure["stage"] != "approval_acknowledgment"
             or failure["reason"] != "acknowledgment_deadline_elapsed"
             or failure["delivery"] not in ("confirmed", "unconfirmed")):
         raise ValueError("Invalid or mismatched repair incident")
+    # The canonical rules travel by pinned reference, not a duplicated prompt.
+    card = role_card(contract, role="B", job_id=failure["job_id"],
+                     attempt=1, policy_sha=checked["expected_base_sha"])
     return {
         **checked,
         "role": "builder",
+        "builder_card": card,
+        "rulebook": {
+            "revision": card["policy_sha"],
+            "paths": ["AGENTS.md","docs/WORK_WITH_ODIN.md","ODIN_WORKFLOW.md","docs/COLLABORATION_FRAMEWORK.md"],
+        },
         "job_id": failure["job_id"],
         "failure_stage": failure["stage"],
         "failure_reason": failure["reason"],
