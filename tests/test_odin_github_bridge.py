@@ -24,6 +24,26 @@ class BridgeRequestTests(unittest.TestCase):
             "expires_at": bridge.iso(self.now + timedelta(minutes=29)),
         }
 
+    def test_cli_requires_explicit_private_mode(self):
+        with (patch("sys.argv", ["bridge", "--once"]),
+              patch.object(bridge, "process_once") as poll,
+              patch.object(bridge, "enable_private_mailbox") as enable,
+              patch("sys.stderr")):
+            with self.assertRaises(SystemExit) as stopped:
+                bridge.main()
+            self.assertEqual(stopped.exception.code, 2)
+            poll.assert_not_called()
+            enable.assert_not_called()
+
+    def test_existing_private_cli_still_polls(self):
+        with (patch("sys.argv", ["bridge", "--private-mailbox", "--once"]),
+              patch.object(bridge, "process_once", return_value=0) as poll,
+              patch.object(bridge, "enable_private_mailbox") as enable,
+              patch("builtins.print")):
+            bridge.main()
+            enable.assert_called_once_with()
+            poll.assert_called_once_with()
+
     def decode(self):
         return bridge.validate_request(
             json.dumps(self.request), self.ID, now=self.now

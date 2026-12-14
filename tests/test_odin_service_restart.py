@@ -52,7 +52,7 @@ class OdinServiceRestartTests(unittest.TestCase):
             data = json.loads(record.read_text())
             self.assertEqual(data["phase"], "finished")
             self.assertIn("verified=true", data["reply"])
-            self.assertIn("odin-github-bridge:not_configured", data["reply"])
+            self.assertNotIn("odin-github-bridge", data["reply"])
             self.assertEqual(
                 [name for verb, name in invoked if verb == "restart"],
                 ["odin-git-sync", "odin-task-worker", "odin-private-relay"],
@@ -78,6 +78,7 @@ class OdinServiceRestartTests(unittest.TestCase):
             self.assertEqual(restart.run_restarts(self.MID, state_dir=state, prefix=root, call=call), 0)
             self.assertEqual(relay.restart_target("/restart-service odin-private-relay"), service)
             self.assertIsNone(relay.restart_target("/restart-service sshd"))
+            self.assertIsNone(relay.restart_target("/restart-service odin-github-bridge"))
 
     def test_runit_symlink_service_entry_is_supported(self):
         with tempfile.TemporaryDirectory() as folder:

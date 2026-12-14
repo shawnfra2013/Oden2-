@@ -8,7 +8,7 @@ For each new session start with [Working with Thread](WORK_WITH_ODIN.md). Use th
 | `ai/agent/` | Bounded inference, proposals and evidence | `orchestrator.py`, `pipeline.py` |
 | `scripts/odin_worker.py` | Supervised task queue | `odin-task-worker` |
 | `scripts/odin_chat.py` | Termux model conversation | `python -B scripts/odin_chat.py` |
-| `scripts/odin_github_bridge.py` | Private GitHub mailbox and optional sanitized public diagnostics | `odin-private-mailbox` and optional `odin-github-bridge` |
+| `scripts/odin_github_bridge.py` | Private GitHub mailbox; old public launcher retired | `odin-private-mailbox` |
 | `mobile/` | Optional phone dashboard, public telemetry and authenticated chat | `npm start --prefix mobile` |
 | `scripts/git-sync.sh` | Periodic Git sync and opt-in CI-gated source update | `services/git-sync/run` |
 | `.github/workflows/` | Source and browser verification | GitHub Actions |
