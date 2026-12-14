@@ -2,6 +2,10 @@
 
 **Updated:** December 13, 2026 (UTC). The November sections below are historical. Use [the timestamped snapshot workflow](https://github.com/shawnfra2013/Oden2-/actions/workflows/odin-project-snapshot.yml) and the actual GitHub main SHA for subsequent sessions. Historical material is not a deployment guide.
 
+## December 14 UTC — Three-role handoff still open
+
+[O / B / C boundaries](COLLABORATION_FRAMEWORK.md#three-role-operating-model) define the intended workflow. The private bridge's approved check-only lane is verified; the first app candidate [failed source review](https://github.com/shawnfra2013/Thread/issues/222#issuecomment-7688005950). No Builder job was dispatched over the bridge and no end-to-end three-agent split is claimed. Continue in [#190](https://github.com/shawnfra2013/Thread/issues/190) and keep live Workstation status separate.
+
 ## December 13 — GitHub cutover verified
 
 The source repository is now **Thread** (public, same repo ID) and the transport is **Thread-Private-Bridge** (private, same repo ID). The old names redirect. The exact merged source `c5350a324c090407af55d68ae217a8a8e46a8484` passed project, browser and CodeQL; private main `c0cf5dde1f9fbd51f4d18b649b3356c56cd1a6d5` passed mailbox workflow validation with device requests manual-only. A fresh GitHub check ran after both names changed, saved a private completion receipt, and sent a confirmed wake. A separate native GitHub identity proof rejected a wrong scope and repeat use before its confirmed wake. No device, app deployment, or Cloudflare runtime was changed. See the [coverage and open work](THREAD_STATUS_AND_CUTOVER.md).

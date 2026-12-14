@@ -11,6 +11,20 @@
 - **ChatGPT reviewer:** on demand, an enabled hourly check, or a separately configured supported **GitHub PR event-triggered Work task**, review evidence with exact issue, PR, current head SHA and prior receipt ID. A real PR-open event did trigger a Work review on #119, but that did not wake this existing chat; its original delivered payload omitted event-time SHA. The event evidence workflow records the GitHub payload SHA in a separate artifact. Do not claim agent read/action from feedback storage.
 - **Operator:** approves task scope, paid/cloud spending settings, security-sensitive work, source merges as gated, physical installation and real phone testing. Routine safe source tests and in-scope revisions need no repeated approval.
 
+## Three-role operating model
+
+**Thread is the system.** O, B, and C are responsibility boundaries, not a claim that three agents or models are deployed. **Threader** is the existing GitHub verification worker, not the Builder.
+
+| Role | Owns | Must not do |
+| --- | --- | --- |
+| **O · Orchestrator** | Admit approved jobs; assign owners, exact revisions, allowed files and tools; track claims, dependencies, and receipts. | Change a verdict, grant wider access, or count a ping as execution. |
+| **B · Builder (Coder)** | Produce the bounded candidate in an isolated workspace; return exact diff and revision. | Touch production, edit independent tests, or approve its own work. |
+| **C · Confirmer** | Independently verify the exact candidate against the required tests; return PASS, FAIL, or BLOCKED with evidence. | Edit the candidate, accept a skipped check, or reuse an old verdict after code or relevant inputs change. |
+
+The runner checks scope before use. If a task crosses a role or file boundary, stop that action and return the finding to O; unrelated work may continue. Use one job ID, an attempt ID, and an exact revision. Accept a claim only against an approved job; show waiting or running only from actual records. Repeated delivery cannot start a second attempt. An ambiguous write is reconciled before retry. If a dependency changes, invalidate only affected evidence and notify the relevant owner. Use the existing [ping contract](THREAD_PING_WORKFLOW.md); stored notes, observed delivery, and a verified result are distinct.
+
+**Current proof:** the private bridge can verify allowlisted existing GitHub checks and send a result. The isolated [app benchmark](https://github.com/shawnfra2013/Thread/issues/222) produced a candidate that failed source review; its independent browser test is still unverified. The bridge has not assigned that Builder job. [#190](https://github.com/shawnfra2013/Thread/issues/190) tracks the missing O → B → C round trip. First prove one exact handoff and duplicate rejection, then two independent jobs with one waiting. Live Samsung display of the same job and receipt is a separate gate.
+
 ## First coding module — exclusive source-task leases (issue #97)
 
 The portable, offline-safe `scripts/odin_task_lease.py` module is a **local source coordination primitive**, not a running coding agent. It serializes claims through SQLite `BEGIN IMMEDIATE` under `state/task-leases/`. It records a permanent unique lease ID, owner, Git branch, issue, expected base SHA, exact allowed paths and a bounded UTC expiry (60–3600 seconds). Claims for the same issue, same branch, or overlapping file paths are rejected. Expired and released records remain for audit; stale base-SHA claims fail before creating state.

@@ -10,6 +10,10 @@
 4. Resume the existing approved task and evidence trail. Use the best available authorized execution path rather than creating new transport or asking the operator to copy commands unnecessarily.
 5. After meaningful work, update the existing issue, decision log if necessary, and [handoff](HANDOFF.md) with sanitized exact-SHA evidence, tests, blockers, and next action. A memory update is a reviewed documentation/source change, not a change to model weights or this ChatGPT conversation's built-in memory.
 
+## Thread's three roles
+
+Thread is the overall system. Its planned roles are **O · Orchestrator**, **B · Builder (Coder)**, and **C · Confirmer**. Read the [three-role operating model](COLLABORATION_FRAMEWORK.md#three-role-operating-model) for exact boundaries and current evidence. Threader is the existing verification worker, not proof that the bridge can dispatch a Builder.
+
 ## Who does what
 
 | Participant | Authorized role | What is NOT automatically proven |
