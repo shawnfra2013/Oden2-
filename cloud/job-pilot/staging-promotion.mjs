@@ -1,50 +1,87 @@
-// Staging-only promotion protocol. The adapter supplies authoritative reads and
-// holds an exclusive staging lease across all reads, the write, and readback.
+// Staging-only promotion. The deploy adapter owns authoritative reads,
+// durable reservations, and the exclusive staging lease.
 export const STAGING_WORKER = "thread-supervised-job-pilot";
 const SHA = /^[a-f0-9]{40}$/;
 const VERSION = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
-const verdict = (status, reason, extra = {}) => ({ status, reason, ...extra });
 
 export async function promoteStaging(plan, adapter) {
   if (plan?.environment !== "staging" || plan.worker !== STAGING_WORKER
       || !SHA.test(plan.commit ?? "") || !VERSION.test(plan.version ?? "")
       || !VERSION.test(plan.previousVersion ?? "")) {
-    return verdict("BLOCKED", "wrong_or_missing_staging_target");
+    return { status: "BLOCKED", reason: "wrong_or_missing_staging_target" };
   }
-  return adapter.withStagingLease(STAGING_WORKER, async () => {
-    const check = await adapter.readApprovedEvidence(plan.approvalId);
-    if (check?.approved !== true || check.environment !== "staging"
-        || check.worker !== STAGING_WORKER || check.commit !== plan.commit
-        || check.version !== plan.version || check.previousVersion !== plan.previousVersion
-        || check.requiredChecks !== "passed" || check.busy !== false) {
-      return verdict("BLOCKED", "approval_checks_or_idle_not_confirmed");
-    }
-    const artifact = await adapter.readVersion(STAGING_WORKER, plan.version);
-    if (artifact?.worker !== STAGING_WORKER || artifact.version !== plan.version
-        || artifact.commit !== plan.commit || artifact.verified !== true) {
-      return verdict("BLOCKED", "staging_artifact_does_not_match");
-    }
-    const before = await adapter.readActive(STAGING_WORKER);
-    if (before !== plan.previousVersion && before !== plan.version) {
-      return verdict("BLOCKED", "unexpected_active_staging_version");
-    }
-    // Reserve durably before an external write. A later invocation reconciles
-    // an uncertain attempt but cannot repeat it under the same approval.
-    if (before !== plan.version && await adapter.reservePromotion(plan.approvalId, plan.version) === true) {
-      try {
-        await adapter.deployOnce(STAGING_WORKER, plan.version, { expectedActive: before });
-      } catch {
-        // A timeout may hide a successful write. Reconcile; do not repeat it.
-      }
-    }
-    const active = await adapter.readActive(STAGING_WORKER);
-    if (active !== plan.version) return verdict("UNVERIFIED", "activation_not_confirmed_no_retry");
-    const runtime = await adapter.readProtectedRuntimeProof(STAGING_WORKER);
-    if (runtime?.version !== plan.version || runtime.commit !== plan.commit || runtime.compatibility !== "passed") {
-      return verdict("UNVERIFIED", "protected_runtime_proof_missing");
-    }
-    return verdict("PASS", "exact_staging_revision_verified", {
-      worker: STAGING_WORKER, commit: plan.commit, version: plan.version,
-    });
+  let lastVerified = "staging_target", step = "exclusive_staging_lease";
+  let request = "not_attempted", activeVersion = null;
+  const result = (status, reason) => ({
+    status, reason, worker: STAGING_WORKER, commit: plan.commit, version: plan.version,
+    active_version: activeVersion, last_verified: lastVerified, step, request,
+    next_owner: "orchestrator",
+    next_action: status === "PASS" ? "prepare_staging_job" : "reconcile_staging_evidence",
   });
+  try {
+    return await adapter.withStagingLease(STAGING_WORKER, async () => {
+      lastVerified = "exclusive_staging_lease";
+      step = "reviewed_approval_and_checks";
+      const check = await adapter.readApprovedEvidence(plan.approvalId);
+      if (check?.approved !== true || check.environment !== "staging"
+          || check.worker !== STAGING_WORKER || check.commit !== plan.commit
+          || check.version !== plan.version || check.previousVersion !== plan.previousVersion
+          || check.requiredChecks !== "passed" || check.busy !== false) {
+        return result("BLOCKED", "approval_checks_or_idle_not_confirmed");
+      }
+      lastVerified = step;
+      step = "staged_artifact";
+      const artifact = await adapter.readVersion(STAGING_WORKER, plan.version);
+      if (artifact?.worker !== STAGING_WORKER || artifact.version !== plan.version
+          || artifact.commit !== plan.commit || artifact.verified !== true) {
+        return result("BLOCKED", "staging_artifact_does_not_match");
+      }
+      lastVerified = step;
+      step = "previous_active_version";
+      const before = await adapter.readActive(STAGING_WORKER);
+      activeVersion = VERSION.test(before ?? "") ? before : null;
+      if (before !== plan.previousVersion && before !== plan.version) {
+        return result("BLOCKED", "unexpected_active_staging_version");
+      }
+      lastVerified = step;
+      step = "deploy_request";
+      if (before === plan.version) request = "already_active";
+      else if (await adapter.reservePromotion(plan.approvalId, plan.version) === true) {
+        request = "response_unconfirmed";
+        try {
+          await adapter.deployOnce(STAGING_WORKER, plan.version, { expectedActive: before });
+          request = "response_received";
+        } catch {
+          // A timeout may hide a successful write. Reconcile; do not repeat it.
+        }
+      } else request = "prior_attempt_reconcile_only";
+      step = "deployment_readback";
+      const active = await adapter.readActive(STAGING_WORKER);
+      activeVersion = VERSION.test(active ?? "") ? active : null;
+      if (active !== plan.version) return result("UNVERIFIED", "activation_not_confirmed_no_retry");
+      lastVerified = "exact_active_version";
+      step = "protected_runtime_proof";
+      const runtime = await adapter.readProtectedRuntimeProof(STAGING_WORKER);
+      if (runtime?.version !== plan.version || runtime.commit !== plan.commit || runtime.compatibility !== "passed") {
+        return result("UNVERIFIED", "protected_runtime_proof_missing");
+      }
+      lastVerified = step;
+      return result("PASS", "exact_staging_revision_verified");
+    });
+  } catch {
+    // Fixed step names only; no raw error, token, or response content.
+    return result("UNVERIFIED", "staging_diagnostic_read_failed");
+  }
+}
+
+// The adapter queues one durable notice; this is not proof of delivery.
+export async function promoteStagingAndQueueNotice(plan, adapter) {
+  const outcome = await promoteStaging(plan, adapter);
+  if (outcome.worker !== STAGING_WORKER) return { ...outcome, notice: "not_queued" };
+  const key = [outcome.version, outcome.status, outcome.reason, outcome.step].join(":");
+  let queued = false;
+  try {
+    queued = await adapter.queuePromotionNoticeOnce(key, outcome, ["orchestrator", "observer"]) === true;
+  } catch { /* A notice failure cannot trigger another deployment. */ }
+  return { ...outcome, notice: queued ? "queued" : "queue_unconfirmed" };
 }
