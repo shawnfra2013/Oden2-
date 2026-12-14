@@ -1,8 +1,15 @@
 // Deterministic next action for the supervised staging lane.
 // The caller must use verified private journal entries, never ping contents.
 // A suggested action is not a dispatch, an approval, or a terminal receipt.
-export function stagingHandoff({ enrollment, release, held, claim, candidate, verdict, acknowledgment, watchdog } = {}) {
+export function stagingHandoff({ enrollment, release, held, claim, candidate, verdict, acknowledgment, watchdog, approval } = {}) {
   const step = (owner, action, reason, terminal = false) => ({ owner, action, reason, terminal });
+  if (!acknowledgment && approval !== undefined && approval !== "approved") {
+    if (approval === "pending") return step("approver", "await_scoped_approval", "approval_has_not_arrived");
+    if (approval === "expired") return step("orchestrator", "request_fresh_scoped_approval", "approval_expired");
+    if (approval === "scope_changed") return step("orchestrator", "request_fresh_scoped_approval", "approved_scope_changed");
+    if (approval === "denied") return step("orchestrator", "notify_and_stop", "approval_denied");
+    return step("orchestrator", "reconcile_approval", "approval_unconfirmed");
+  }
   if (watchdog?.phase === "stalled") return step("orchestrator", "notify_and_investigate", "watchdog_deadline");
   if (!enrollment) return step("orchestrator", "register_workflow_revision", "approved_job_requires_signed_revision");
   if (!release) {
