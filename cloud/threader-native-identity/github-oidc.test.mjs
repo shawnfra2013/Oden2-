@@ -30,7 +30,7 @@ const options = () => {
   const seen = new Set();
   return { now, fetchKeys: async (url, init) => {
     assert.equal(url, "https://token.actions.githubusercontent.com/.well-known/jwks");
-    assert.equal(init.redirect, "error");
+    assert.equal(init.redirect, "manual");
     return Response.json({ keys: [key] });
   }, claimOnce: async (run, id, expires) => {
     assert.equal(run, pin.repositoryId + ":" + pin.runId);
@@ -304,4 +304,22 @@ test("redacted diagnostics distinguish scope, key lookup, signature, and journal
   assert.equal(await verifyGitHubRun(token(), pin, {...o, claimOnce: async () => false}), null);
   assert.deepEqual(steps, ["approved_identity_scope", "issuer_keys_fetch", "issuer_key_selection",
     "signature_verification", "journal_commit"]);
+});
+
+test("public issuer key lookup rejects redirect without a second request", async () => {
+  const reasons = [];
+  let fetches = 0;
+  const r = await verifyGitHubRun(token(), pin, {...options(),
+    diagnose: (reason) => reasons.push(reason),
+    fetchKeys: async (url, init) => {
+      fetches++;
+      assert.equal(url, "https://token.actions.githubusercontent.com/.well-known/jwks");
+      assert.equal(init.redirect, "manual");
+      return new Response(null, {status: 302, headers: {Location: "https://unexpected.invalid"}});
+    },
+    claimOnce: () => { throw Error("must never authorize"); }
+  });
+  assert.equal(r, null);
+  assert.equal(fetches, 1);
+  assert.deepEqual(reasons, ["issuer_keys_redirect"]);
 });
