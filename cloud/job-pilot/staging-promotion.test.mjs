@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { promoteStaging, STAGING_WORKER } from "./staging-promotion.mjs";
+import { promoteStaging, promoteStagingAndQueueNotice, STAGING_WORKER } from "./staging-promotion.mjs";
 const previousVersion = "55555555-5555-5555-5555-555555555555", version = "66666666-6666-6666-6666-666666666666";
 const plan = { environment: "staging", worker: STAGING_WORKER, commit: "a".repeat(40),
   approvalId: "staging-approval", previousVersion, version };
@@ -69,4 +69,35 @@ test("reconciles uncertain writes once and requires protected runtime proof", as
   assert.equal((await promoteStaging(plan, pending)).reason, "activation_not_confirmed_no_retry");
   assert.equal(pending.calls(), 1);
   assert.equal((await promoteStaging(plan, fixture({ proof: false }))).reason, "protected_runtime_proof_missing");
+});
+
+test("queues one status with exact evidence and never claims delivery or repeats deployment", async () => {
+  const f = fixture({ uncertain: true, takesEffect: false });
+  const keys = new Set();
+  f.queuePromotionNoticeOnce = async (key, outcome, recipients) => {
+    assert.deepEqual(recipients, ["orchestrator", "observer"]);
+    assert.equal(outcome.status, "UNVERIFIED");
+    assert.equal(outcome.last_verified, "previous_active_version");
+    assert.equal(outcome.step, "deployment_readback");
+    assert.equal(outcome.active_version, previousVersion);
+    assert.equal(outcome.commit, plan.commit);
+    keys.add(key);
+    return true;
+  };
+  const first = await promoteStagingAndQueueNotice(plan, f);
+  assert.equal(first.notice, "queued");
+  assert.equal(first.request, "response_unconfirmed");
+  assert.equal((await promoteStagingAndQueueNotice(plan, f)).request, "prior_attempt_reconcile_only");
+  assert.equal(keys.size, 1);
+  assert.equal(f.calls(), 1);
+});
+
+test("diagnostic failure reports the exact step without raw exception contents", async () => {
+  const f = fixture();
+  f.readProtectedRuntimeProof = async () => { throw Error("test would expose raw credentials"); };
+  const result = await promoteStagingAndQueueNotice(plan, f);
+  assert.equal(result.step, "protected_runtime_proof");
+  assert.equal(result.last_verified, "exact_active_version");
+  assert.equal(result.notice, "queue_unconfirmed");
+  assert.ok(!JSON.stringify(result).includes("credentials"));
 });
