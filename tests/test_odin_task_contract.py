@@ -97,6 +97,8 @@ class OdinTaskContractTests(unittest.TestCase):
         b = task.role_card(self.contract, role="B", **keys)
         c = task.role_card(self.contract, role="C", candidate_sha="b" * 40, **keys)
         self.assertEqual(o["handoff"]["next_roles"], ["B", "C"])
+        self.assertEqual(o["handoff"]["required_checks"], self.contract["required_tests"])
+        self.assertIsNot(o["handoff"]["required_checks"], self.contract["required_tests"])
         self.assertNotIn("candidate_scope", o)
         self.assertNotIn("task_requirements", o)
         self.assertEqual(b["candidate_scope"], self.contract["allowed_paths"])
