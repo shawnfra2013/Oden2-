@@ -31,7 +31,13 @@ export async function claimBuilder(storage, env, id, token, options = {}) {
     now,
     claimOnce: () => storage.transactionSync(() => {
       const row = storage.sql.exec("SELECT payload FROM builder_release WHERE id = ?", id).toArray()[0];
-      if (!row) return false;
+      if (!row) {
+        // This signed run matches the plan but has not been released.
+        // Do not write a claim or grant permission to run.
+        receipt = { job_id: id, revision: pin.sourceRevision,
+          workflow_run_id: pin.runId, phase: "release_pending" };
+        return true;
+      }
       const allow = JSON.parse(row.payload);
       if (allow?.phase !== "released" || allow.job_id !== id || allow.revision !== pin.sourceRevision
           || allow.builder_run_id !== pin.runId || allow.attempt !== 1

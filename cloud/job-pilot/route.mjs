@@ -146,6 +146,9 @@ export async function handle(req, env) {
         : isClaim ? await job.claimBuilder(id, supplied)
         : isCandidate ? await job.submitBuilderCandidate(id, suffix, supplied)
         : await job.receiveConfirmerVerdict(id, suffix, ordinal, extra[0], supplied);
+      if (isClaim && result?.job_id === id && result.phase === "release_pending") {
+        return json(409, result);
+      }
       if (result?.job_id === id && (isRelease ? result.phase === "released"
           : isClaim ? result.phase === "claimed"
           : isCandidate ? result.phase === "candidate" && result.candidate_head === suffix

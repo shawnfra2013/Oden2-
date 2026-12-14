@@ -129,7 +129,12 @@ test("builder is bound to its job, separate from check-only identity, and can cl
     }), lane);
     assert.equal((await submit(candidate, resultJwt(candidate))).status, 403);
     assert.equal((await handle(req(token()), lane)).status, 403);
-    assert.equal((await handle(req(token(c)), lane)).status, 403);
+    const waiting = await handle(req(token(c)), lane);
+    assert.equal(waiting.status, 409);
+    assert.deepEqual(await waiting.json(), {
+      job_id: id, revision: pin.sourceRevision, workflow_run_id: "80", phase: "release_pending",
+    });
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM builder_claim").get().n, 0);
     const releaseClaims = { ...claims,
       aud: "threader:staging:builder-release:" + id + ":82:" + pin.sourceRevision + ":80",
       run_id: "82", sha: "1".repeat(40), workflow_sha: "1".repeat(40),

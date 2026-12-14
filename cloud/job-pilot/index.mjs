@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { init, jobAction } from "./job.mjs";
 import { claimBuilder, initBuilderClaims, submitBuilderCandidate, receiveConfirmerVerdict, consumeConfirmerVerdict, releaseBuilder } from "./builder-claim.mjs";
+import { releaseWaiter } from "./release-wait.mjs";
 import { handle } from "./route.mjs";
 import { reportStatus, runReportAlarm, startReport } from "./report.mjs";
 import { initSnapshots, snapshotAction } from "./snapshot.mjs";
@@ -14,14 +15,24 @@ export class ThreadJob extends DurableObject {
     init(this.storage.sql);
     initBuilderClaims(this.storage.sql);
     initSnapshots(this.storage.sql);
+    this.releaseWait = releaseWaiter();
   }
 
-  releaseBuilder(id, token) {
-    return releaseBuilder(this.storage, this.settings, id, token);
+  async releaseBuilder(id, token) {
+    const receipt = await releaseBuilder(this.storage, this.settings, id, token);
+    if (receipt) this.releaseWait.notify(receipt.builder_run_id);
+    return receipt;
   }
 
-  claimBuilder(id, token) {
-    return claimBuilder(this.storage, this.settings, id, token);
+  async claimBuilder(id, token) {
+    const pending = await claimBuilder(this.storage, this.settings, id, token);
+    if (pending?.phase !== "release_pending") return pending;
+    const signaled = await this.releaseWait.wait(pending.workflow_run_id, () => {
+      const row = this.storage.sql.exec("SELECT id FROM builder_release WHERE id = ?", id).toArray()[0];
+      return row?.id === id;
+    });
+    // The signal isn't authority. Re-check the token and durable exact release.
+    return signaled ? claimBuilder(this.storage, this.settings, id, token) : pending;
   }
 
   submitBuilderCandidate(id, head, token) {
