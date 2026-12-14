@@ -188,3 +188,5 @@ The existing Worker contains a default-off claim route guarded by a server-owned
 A separately scoped Builder result may return the exact candidate SHA only after the same job has been durably claimed. A candidate is never a verifier verdict. Same-candidate replay returns the existing receipt; a conflicting candidate is refused. Independent Confirmer evidence and an authenticated terminal notification still require their own wiring and staging proof.
 
 The independent Confirmer has its own proof of identity and planned run. The Worker rejects a Builder token as a verdict, refuses a verdict for a different candidate or check set, and records one receipt per job. This is receipt storage, not proof the Orchestrator woke or acted.
+
+The staged Worker arms its own event handler and keeps one acknowledgment tied to the exact candidate and verdict. A missing record is never acknowledged, and duplicate alarms return the saved acknowledgment. This source slice only decides whether the job is ready for review or needs revision; it does not start a further build or prove a live wake.

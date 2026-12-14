@@ -6,6 +6,7 @@ export function initBuilderClaims(sql) {
   sql.exec("CREATE TABLE IF NOT EXISTS builder_claim (id TEXT PRIMARY KEY, payload TEXT NOT NULL)");
   sql.exec("CREATE TABLE IF NOT EXISTS builder_candidate (id TEXT PRIMARY KEY, payload TEXT NOT NULL)");
   sql.exec("CREATE TABLE IF NOT EXISTS confirmer_verdict (id TEXT PRIMARY KEY, payload TEXT NOT NULL)");
+  sql.exec("CREATE TABLE IF NOT EXISTS orchestrator_ack (id TEXT PRIMARY KEY, payload TEXT NOT NULL)");
 }
 
 function activePlan(env, id, now) {
@@ -88,27 +89,58 @@ export async function receiveConfirmerVerdict(storage, env, id, head, verdict, d
   const verified = await verifyGitHubRun(token, pin, {
     ...options,
     now,
-    claimOnce: () => storage.transactionSync(() => {
+    claimOnce: async () => {
       const row = storage.sql.exec("SELECT payload FROM builder_candidate WHERE id = ?", id).toArray()[0];
       if (!row) return false;
       const proposal = JSON.parse(row.payload);
       if (proposal?.phase !== "candidate" || proposal.job_id !== id || proposal.issue !== plan.issue
           || proposal.base_revision !== plan.sourceRevision || proposal.candidate_head !== head
           || proposal.workflow_run_id !== plan.runId) return false;
-      const item = { job_id: id, issue: plan.issue, candidate_head: head, base_revision: plan.sourceRevision,
-        builder_run_id: plan.runId, confirmer_run_id: pin.runId, check_digest: digest, verdict,
-        phase: "verdict_received", received_at: new Date(now * 1000).toISOString() };
-      storage.sql.exec(
-        "INSERT INTO confirmer_verdict (id, payload) VALUES (?, ?) ON CONFLICT(id) DO NOTHING RETURNING id",
-        id, JSON.stringify(item),
-      ).toArray();
-      const saved = JSON.parse(storage.sql.exec("SELECT payload FROM confirmer_verdict WHERE id = ?", id)
-        .toArray()[0].payload);
-      const stable = Object.keys(item).filter((key) => key !== "received_at");
-      if (!saved || stable.some((key) => saved[key] !== item[key])) return false;
-      receipt = saved;
-      return true;
-    }),
+      // Hold the object's concurrency gate while arming and saving. An alarm
+      // can be stray after a failed write; it never acknowledges a missing row.
+      const acknowledged = storage.sql.exec("SELECT id FROM orchestrator_ack WHERE id = ?", id).toArray().length;
+      if (!acknowledged && options.arm !== undefined) {
+        if (typeof options.arm !== "function") return false;
+        await options.arm();
+      }
+      return storage.transactionSync(() => {
+        const item = { job_id: id, issue: plan.issue, candidate_head: head, base_revision: plan.sourceRevision,
+          builder_run_id: plan.runId, confirmer_run_id: pin.runId, check_digest: digest, verdict,
+          phase: "verdict_received", received_at: new Date(now * 1000).toISOString() };
+        storage.sql.exec(
+          "INSERT INTO confirmer_verdict (id, payload) VALUES (?, ?) ON CONFLICT(id) DO NOTHING RETURNING id",
+          id, JSON.stringify(item),
+        ).toArray();
+        const saved = JSON.parse(storage.sql.exec("SELECT payload FROM confirmer_verdict WHERE id = ?", id)
+          .toArray()[0].payload);
+        const stable = Object.keys(item).filter((key) => key !== "received_at");
+        if (!saved || stable.some((key) => saved[key] !== item[key])) return false;
+        receipt = saved;
+        return true;
+      });
+    },
   });
   return verified ? receipt : null;
+}
+
+export function consumeConfirmerVerdict(storage, clock = () => new Date().toISOString()) {
+  return storage.transactionSync(() => {
+    const pending = storage.sql.exec("SELECT id, payload FROM confirmer_verdict LIMIT 2").toArray();
+    if (!pending.length) return null;
+    const { id, payload } = pending[0];
+    if (pending.length !== 1 || !validId(id)) throw new Error("ambiguous_verdict");
+    const item = JSON.parse(payload);
+    if (item?.phase !== "verdict_received" || item.job_id !== id
+        || !/^[a-f0-9]{40}$/.test(item.candidate_head ?? "") || !["PASS", "FAIL"].includes(item.verdict)
+        || !/^[a-f0-9]{64}$/.test(item.check_digest ?? "")) throw new Error("invalid_verdict");
+    const saved = storage.sql.exec("SELECT payload FROM orchestrator_ack WHERE id = ?", id).toArray()[0];
+    if (saved) return JSON.parse(saved.payload);
+    const ack = { job_id: id, candidate_head: item.candidate_head,
+      confirmer_run_id: item.confirmer_run_id, check_digest: item.check_digest,
+      phase: "orchestrator_acknowledged", disposition: item.verdict === "PASS" ? "ready_for_review" : "revision_needed",
+      observed_at: clock() };
+    storage.sql.exec("INSERT INTO orchestrator_ack (id, payload) VALUES (?, ?) RETURNING id",
+                     id, JSON.stringify(ack)).toArray();
+    return ack;
+  });
 }

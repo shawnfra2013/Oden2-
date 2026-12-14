@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { handle } from "../job-pilot/route.mjs";
-import { claimBuilder, initBuilderClaims, submitBuilderCandidate, receiveConfirmerVerdict } from "../job-pilot/builder-claim.mjs";
+import { claimBuilder, initBuilderClaims, submitBuilderCandidate, receiveConfirmerVerdict, consumeConfirmerVerdict } from "../job-pilot/builder-claim.mjs";
 import { verifyGitHubRun } from "./github-oidc.mjs";
 
 const keys = generateKeyPairSync("rsa", { modulusLength: 2048 });
@@ -159,6 +159,12 @@ test("builder is bound to its job, separate from check-only identity, and can cl
     assert.equal((await confirm(candidate, "PASS", resultJwt(candidate))).status, 403);
     const other = "e".repeat(40);
     assert.equal((await confirm(other, "PASS", token(verdictClaims(other, "PASS")))).status, 403);
+    assert.equal(consumeConfirmerVerdict(storage), null);
+    const unarmed = await receiveConfirmerVerdict(
+      storage, env, id, candidate, "PASS", digest, token(verdictClaims(candidate, "PASS")),
+      { ...options(), arm: async () => { throw Error("alarm unavailable"); } });
+    assert.equal(unarmed, null);
+    assert.equal(consumeConfirmerVerdict(storage), null);
     const good = await confirm(candidate, "PASS", token(verdictClaims(candidate, "PASS")));
     assert.equal(good.status, 200);
     const verdict = await good.json();
@@ -169,6 +175,13 @@ test("builder is bound to its job, separate from check-only identity, and can cl
     assert.deepEqual(await reread.json(), verdict);
     assert.equal((await confirm(candidate, "FAIL", token(verdictClaims(candidate, "FAIL")))).status, 403);
     assert.equal(db.prepare("SELECT COUNT(*) AS n FROM confirmer_verdict").get().n, 1);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM orchestrator_ack").get().n, 0);
+    const observed = consumeConfirmerVerdict(storage, () => "2026-12-14T18:00:00Z");
+    assert.equal(observed.phase, "orchestrator_acknowledged");
+    assert.equal(observed.disposition, "ready_for_review");
+    assert.equal(observed.candidate_head, candidate);
+    assert.deepEqual(consumeConfirmerVerdict(storage, () => "2026-12-14T18:10:00Z"), observed);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM orchestrator_ack").get().n, 1);
   } finally {
     db.close();
   }

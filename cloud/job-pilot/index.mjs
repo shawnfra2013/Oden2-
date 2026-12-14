@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { init, jobAction } from "./job.mjs";
-import { claimBuilder, initBuilderClaims, submitBuilderCandidate, receiveConfirmerVerdict } from "./builder-claim.mjs";
+import { claimBuilder, initBuilderClaims, submitBuilderCandidate, receiveConfirmerVerdict, consumeConfirmerVerdict } from "./builder-claim.mjs";
 import { handle } from "./route.mjs";
 import { reportStatus, runReportAlarm, startReport } from "./report.mjs";
 import { initSnapshots, snapshotAction } from "./snapshot.mjs";
@@ -25,7 +25,10 @@ export class ThreadJob extends DurableObject {
   }
 
   receiveConfirmerVerdict(id, head, verdict, digest, token) {
-    return receiveConfirmerVerdict(this.storage, this.settings, id, head, verdict, digest, token);
+    return this.state.blockConcurrencyWhile(() => receiveConfirmerVerdict(
+      this.storage, this.settings, id, head, verdict, digest, token,
+      { arm: () => this.storage.setAlarm(Date.now()) },
+    ));
   }
 
   snapshot(action, id, value) {
@@ -41,7 +44,11 @@ export class ThreadJob extends DurableObject {
   }
 
   alarm() {
-    return this.state.blockConcurrencyWhile(() => runReportAlarm(this.storage, this.settings));
+    return this.state.blockConcurrencyWhile(async () => {
+      const staged = consumeConfirmerVerdict(this.storage);
+      if (staged) return staged;
+      return runReportAlarm(this.storage, this.settings);
+    });
   }
 
   invoke(action, id) {
