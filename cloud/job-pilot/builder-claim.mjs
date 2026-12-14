@@ -3,6 +3,7 @@ import { validId } from "./job.mjs";
 import { verifyGitHubRun } from "../threader-native-identity/github-oidc.mjs";
 
 export function initBuilderClaims(sql) {
+  sql.exec("CREATE TABLE IF NOT EXISTS builder_release (id TEXT PRIMARY KEY, payload TEXT NOT NULL)");
   sql.exec("CREATE TABLE IF NOT EXISTS builder_claim (id TEXT PRIMARY KEY, payload TEXT NOT NULL)");
   sql.exec("CREATE TABLE IF NOT EXISTS builder_candidate (id TEXT PRIMARY KEY, payload TEXT NOT NULL)");
   sql.exec("CREATE TABLE IF NOT EXISTS confirmer_verdict (id TEXT PRIMARY KEY, payload TEXT NOT NULL)");
@@ -29,6 +30,12 @@ export async function claimBuilder(storage, env, id, token, options = {}) {
     ...options,
     now,
     claimOnce: () => storage.transactionSync(() => {
+      const row = storage.sql.exec("SELECT payload FROM builder_release WHERE id = ?", id).toArray()[0];
+      if (!row) return false;
+      const allow = JSON.parse(row.payload);
+      if (allow?.phase !== "released" || allow.job_id !== id || allow.revision !== pin.sourceRevision
+          || allow.builder_run_id !== pin.runId || allow.attempt !== 1
+          || allow.release_run_id !== pin.releaseRunId || allow.expires_at !== pin.expiresAt) return false;
       const candidate = { job_id: id, issue: pin.issue, revision: pin.sourceRevision,
         workflow_run_id: pin.runId, phase: "claimed", claimed_at: new Date(now * 1000).toISOString() };
       const written = storage.sql.exec(
@@ -143,4 +150,35 @@ export function consumeConfirmerVerdict(storage, clock = () => new Date().toISOS
                      id, JSON.stringify(ack)).toArray();
     return ack;
   });
+}
+
+export async function releaseBuilder(storage, env, id, token, options = {}) {
+  const now = options.now ?? Math.floor(Date.now() / 1000);
+  const plan = activePlan(env, id, now);
+  if (!plan || typeof plan.releaseRunId !== "string" || plan.releaseRunId === plan.runId
+      || !/^[a-f0-9]{40}$/.test(plan.releaseWorkflowSha ?? "")
+      || typeof plan.releaseActorId !== "string") return null;
+  const pin = { ...plan, purpose: "builder-release", builderRunId: plan.runId,
+    workflow: ".github/workflows/threader-approved-release.yml", runId: plan.releaseRunId,
+    workflowSha: plan.releaseWorkflowSha, actorId: plan.releaseActorId };
+  let receipt = null;
+  const verified = await verifyGitHubRun(token, pin, {
+    ...options,
+    now,
+    claimOnce: () => storage.transactionSync(() => {
+      const stable = { job_id: id, revision: plan.sourceRevision, builder_run_id: plan.runId,
+        attempt: 1, release_run_id: pin.runId, expires_at: plan.expiresAt, phase: "released" };
+      const proposed = { ...stable, released_at: new Date(now * 1000).toISOString() };
+      storage.sql.exec(
+        "INSERT INTO builder_release (id, payload) VALUES (?, ?) ON CONFLICT(id) DO NOTHING RETURNING id",
+        id, JSON.stringify(proposed),
+      ).toArray();
+      const row = storage.sql.exec("SELECT payload FROM builder_release WHERE id = ?", id).toArray()[0];
+      const saved = row && JSON.parse(row.payload);
+      if (!saved || Object.entries(stable).some(([k, value]) => saved[k] !== value)) return false;
+      receipt = saved;
+      return true;
+    }),
+  });
+  return verified ? receipt : null;
 }

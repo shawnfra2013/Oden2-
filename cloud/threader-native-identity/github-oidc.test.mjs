@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { handle } from "../job-pilot/route.mjs";
-import { claimBuilder, initBuilderClaims, submitBuilderCandidate, receiveConfirmerVerdict, consumeConfirmerVerdict } from "../job-pilot/builder-claim.mjs";
+import { claimBuilder, initBuilderClaims, submitBuilderCandidate, receiveConfirmerVerdict, consumeConfirmerVerdict, releaseBuilder } from "../job-pilot/builder-claim.mjs";
 import { verifyGitHubRun } from "./github-oidc.mjs";
 
 const keys = generateKeyPairSync("rsa", { modulusLength: 2048 });
@@ -102,7 +102,8 @@ test("builder is bound to its job, separate from check-only identity, and can cl
     const build = { ...pin, jobId: id, purpose: "builder-claim", issue: 222,
       expiresAt: now + 300, workflow: ".github/workflows/threader-approved-build.yml",
       confirmerRunId: "81", confirmerWorkflowSha: "d".repeat(40), confirmerActorId: "789",
-      confirmerCheckDigest: "f".repeat(64) };
+      confirmerCheckDigest: "f".repeat(64), releaseRunId: "82",
+      releaseWorkflowSha: "1".repeat(40), releaseActorId: "789" };
     const env = { THREAD_BUILDER_STAGING: "1", THREAD_BUILDER_PLAN: JSON.stringify(build) };
     const c = { ...claims, aud: "threader:staging:builder-claim:" + id + ":80:" + pin.sourceRevision,
       workflow_ref: pin.repository + "/" + build.workflow + "@refs/heads/main" };
@@ -111,7 +112,8 @@ test("builder is bound to its job, separate from check-only identity, and can cl
     assert.equal(await claimBuilder(storage, { ...env, THREAD_BUILDER_STAGING: "0" }, id, token(c), options()), null);
     const lane = { ...env, THREAD_JOBS: { getByName: (name) => {
       assert.equal(name, "builder-claim:" + id);
-      return { claimBuilder: (jobId, jwt) => claimBuilder(storage, env, jobId, jwt, options()),
+      return { releaseBuilder: (jobId, jwt) => releaseBuilder(storage, env, jobId, jwt, options()),
+        claimBuilder: (jobId, jwt) => claimBuilder(storage, env, jobId, jwt, options()),
         submitBuilderCandidate: (jobId, sha, jwt) => submitBuilderCandidate(storage, env, jobId, sha, jwt, options()),
         receiveConfirmerVerdict: (jobId, sha, verdict, digest, jwt) =>
           receiveConfirmerVerdict(storage, env, jobId, sha, verdict, digest, jwt, options()) };
@@ -127,6 +129,22 @@ test("builder is bound to its job, separate from check-only identity, and can cl
     }), lane);
     assert.equal((await submit(candidate, resultJwt(candidate))).status, 403);
     assert.equal((await handle(req(token()), lane)).status, 403);
+    assert.equal((await handle(req(token(c)), lane)).status, 403);
+    const releaseClaims = { ...claims,
+      aud: "threader:staging:builder-release:" + id + ":82:" + pin.sourceRevision + ":80",
+      run_id: "82", sha: "1".repeat(40), workflow_sha: "1".repeat(40),
+      workflow_ref: pin.repository + "/.github/workflows/threader-approved-release.yml@refs/heads/main",
+    };
+    const release = (jwt) => handle(new Request("https://example.test/builder-releases/" + id, {
+      method: "POST", headers: { authorization: "Bearer " + jwt },
+    }), lane);
+    assert.equal((await release(token(c))).status, 403);
+    assert.equal((await release(token({...releaseClaims, aud: releaseClaims.aud.replace(/:80$/, ":99")}))).status, 403);
+    const released = await release(token(releaseClaims));
+    assert.equal(released.status, 200);
+    const releaseReceipt = await released.json();
+    assert.equal(releaseReceipt.builder_run_id, "80");
+    assert.deepEqual(await (await release(token(releaseClaims))).json(), releaseReceipt);
     const results = await Promise.all([handle(req(token(c)), lane), handle(req(token(c)), lane)]);
     assert.deepEqual(results.map(r => r.status).sort(), [201, 403]);
     assert.deepEqual(await results.find(r => r.status === 201).json(), {

@@ -190,3 +190,5 @@ A separately scoped Builder result may return the exact candidate SHA only after
 The independent Confirmer has its own proof of identity and planned run. The Worker rejects a Builder token as a verdict, refuses a verdict for a different candidate or check set, and records one receipt per job. This is receipt storage, not proof the Orchestrator woke or acted.
 
 The staged Worker arms its own event handler and keeps one acknowledgment tied to the exact candidate and verdict. A missing record is never acknowledged, and duplicate alarms return the saved acknowledgment. This source slice only decides whether the job is ready for review or needs revision; it does not start a further build or prove a live wake.
+
+A staging Builder cannot claim before a durable release for the same registered first attempt. Release uses its own distinct owner workflow identity and is bound to the job, revision and intended Builder run. A replay returns the saved release; it does not create a second one. The source gate does not itself start or wake a GitHub run, and it is not deployed.
