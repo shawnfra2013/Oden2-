@@ -139,5 +139,56 @@ class PingReceiptsTests(unittest.TestCase):
             observe(reader, self.ping, "delivered", 111, "d"*32)
             self.assertEqual(handoff_gate(self.db, self.ping, 112)["delivery"], "LATE")
 
+    def test_typed_ping_requires_bridge_acceptance_before_delivery(self):
+        p = expect(self.db, **self.defaults, category="iteration")
+        self.assertNotEqual(p, self.ping)
+        observe(self.db, p, "sent", 101, "c"*32)
+        with self.assertRaises(ValueError):
+            observe(self.db, p, "delivered", 102, "d"*32)
+        self.assertEqual(check_deadline(self.db, p, 110), "missing_acceptance")
+        observe(self.db, p, "accepted", 111, "e"*32)
+        self.assertEqual(handoff_gate(self.db, p, 111)["delivery"], "OVERDUE")
+        observe(self.db, p, "delivered", 112, "d"*32)
+        gate = handoff_gate(self.db, p, 112)
+        self.assertEqual((gate["category"], gate["acceptance"], gate["delivery"],
+                          gate["response_status"], gate["incident"]),
+                         ("iteration", "LATE", "LATE", "NOT_REQUIRED", "missing_acceptance"))
+
+    def test_decline_closes_response_not_action_and_survives_restart(self):
+        p = expect(self.db, **self.defaults, category="follow_up", action_due=True)
+        for kind, at, evidence in (("sent", 101, "c"), ("accepted", 102, "d"),
+                                   ("delivered", 103, "e"), ("declined", 104, "f")):
+            observe(self.db, p, kind, at, evidence*32)
+        with closing(open_ledger(self.path)) as reader:
+            gate = handoff_gate(reader, p, 110)
+            self.assertEqual((gate["response"], gate["response_status"], gate["action"]),
+                             ("declined", "PASS", "OVERDUE"))
+            self.assertIsNone(check_deadline(reader, p, 110))
+            self.assertEqual(observe(reader, p, "declined", 110, "f"*32)["recorded_at"], 104)
+            with self.assertRaises(ValueError):
+                observe(reader, p, "acted", 110, "a"*32)
+
+    def test_transport_acceptance_and_missing_response_distinguished(self):
+        p = expect(self.db, **self.defaults, category="final", action_due=True)
+        observe(self.db, p, "sent", 101, "c"*32)
+        observe(self.db, p, "accepted", 102, "d"*32)
+        self.assertEqual(handoff_gate(self.db, p, 102)["delivery"], "PENDING")
+        observe(self.db, p, "delivered", 103, "e"*32)
+        self.assertEqual(check_deadline(self.db, p, 110), "missing_action")
+        observe(self.db, p, "not_applicable", 111, "f"*32)
+        self.assertEqual(handoff_gate(self.db, p, 111)["response_status"], "LATE")
+        self.assertEqual(check_deadline(self.db, p, 112), "missing_action")
+
+    def test_invalid_categories_and_unexpected_responses_rejected(self):
+        with self.assertRaises(ValueError):
+            expect(self.db, **self.defaults, category="urgent")
+        p = expect(self.db, **self.defaults, category="final")
+        for kind, at, evidence in (("sent", 101, "c"), ("accepted", 102, "d"),
+                                   ("delivered", 103, "e")):
+            observe(self.db, p, kind, at, evidence*32)
+        with self.assertRaises(ValueError):
+            observe(self.db, p, "declined", 104, "f"*32)
+
+
 if __name__ == "__main__":
     unittest.main()

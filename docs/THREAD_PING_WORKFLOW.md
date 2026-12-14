@@ -30,6 +30,12 @@ Create the expected notification record with the durable job or wait transition.
 | No action recorded | A reply or action actually was expected, delivery was observed, and the deadline passed with no matching action. Record the deadline and last proven step; don't claim anyone intentionally ignored it. |
 | Missed, failed, or skipped | Record the actual timeout, explicit failure, unavailable route, or deterministic skip reason. Preserve the original incident if a late receipt arrives. Never time out an FYI for not receiving a reply. |
 
+### Typed cloud receipts
+
+New senders can label a ping as live iteration (`iteration`), follow-up (`follow_up`), or final (`final`). A typed receipt requires separate, ordered evidence for sender submission, bridge acceptance, and recipient delivery. An FYI stops at verified delivery. An actionable ping additionally closes on a matched response: acted on, declined, or not applicable. A decline closes the response, but is not action or job completion. Missing bridge acceptance, missing recipient delivery, and missing response are distinct incidents. A late receipt never erases the incident.
+
+The caller must authenticate each observation and match it to the route and exact job before recording it. Legacy receipt IDs and gates still work; they do not imply proof of a separate transport acceptance step. A typed ledger record alone does not wire or prove a live route.
+
 A scheduled status read is a fallback. It can resume work or detect a missed notice, but it is not a push or proof of delivery. If receipt support does not exist in the channel, say so and leave delivery unverified.
 
 ## Gates for any route that consumes the receipt log
