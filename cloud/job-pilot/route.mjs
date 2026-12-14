@@ -128,6 +128,17 @@ async function handleReport(req, env, id, query) {
 
 export async function handle(req, env) {
   const url = new URL(req.url);
+  if (url.pathname === "/staging/promotion-proof") {
+    const secret = env.THREAD_STAGING_PROBE_SECRET;
+    const supplied = (req.headers.get("authorization") ?? "").match(/^Bearer (\S+)$/)?.[1];
+    if (env.THREAD_STAGING_PROMOTION_PROBE !== "1" || req.method !== "GET" || url.search
+        || !tokenPattern.test(secret ?? "") || !tokenPattern.test(supplied ?? "")
+        || !(await matches(supplied, secret))) return block(404, "job_unavailable");
+    const version = env.THREAD_STAGING_VERSION?.id, commit = env.THREAD_STAGING_SOURCE_SHA;
+    if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(version ?? "")
+        || !/^[a-f0-9]{40}$/.test(commit ?? "")) return block(503, "staging_runtime_identity_missing");
+    return json(200, { status: "OBSERVED", worker: "thread-supervised-job-pilot", version, commit });
+  }
   const [, jobs, id, suffix, ordinal, ...extra] = url.pathname.split("/");
   const runNumber = (v) => typeof v === "string" && /^[1-9][0-9]{0,19}$/.test(v);
   const register = jobs === "builder-releases" && runNumber(suffix) && runNumber(ordinal) && !extra.length;
