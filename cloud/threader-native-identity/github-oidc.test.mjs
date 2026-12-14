@@ -275,11 +275,18 @@ test("explicit GitHub workflow enrollment is job-bound and immutable", async () 
     const registered = await submit(enrollment);
     assert.equal(registered.workflow_sha, pin.workflowSha);
     assert.deepEqual(await submit(enrollment), registered);
+    const release = { ...enrollment, run_id: "83",
+      aud: "threader:staging:builder-release:" + jobId + ":83:" + pin.sourceRevision + ":80" };
+    const approval = { ...o, releaseRun: "83" };
+    assert.equal(await releaseBuilder(storage, env, jobId, token(release), approval), null);
     assert.equal(await submit({ ...enrollment, sha: "c".repeat(40), workflow_sha: "c".repeat(40) }, "c".repeat(40)), null);
     assert.equal((await claimBuilder(storage, env, jobId, token(builder), o)).phase, "release_pending");
     assert.equal(await claimBuilder(storage, env, jobId, token({ ...builder, sha: "c".repeat(40),
       workflow_sha: "c".repeat(40) }), o), null);
     assert.equal(db.prepare("SELECT COUNT(*) AS n FROM builder_claim").get().n, 0);
     assert.equal(db.prepare("SELECT COUNT(*) AS n FROM builder_release").get().n, 0);
+    assert.equal(await releaseBuilder(storage, env, jobId, token(release), { ...approval, now: now + 60 }), null);
+    assert.equal((await releaseBuilder(storage, env, jobId, token(release), approval)).builder_run_id, "80");
+    assert.equal((await claimBuilder(storage, env, jobId, token(builder), o)).phase, "claimed");
   } finally { db.close(); }
 });
