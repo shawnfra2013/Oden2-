@@ -1,4 +1,5 @@
 // Source-only staging claim. This stores admission, not execution or a wake.
+import { matchesCodingWatch, readCodingWatch } from "./coding-watchdog.mjs";
 import { validId } from "./job.mjs";
 import { verifyGitHubRun } from "../threader-native-identity/github-oidc.mjs";
 
@@ -57,6 +58,10 @@ export async function claimBuilder(storage, env, id, token, options = {}) {
           || allow.builder_run_id !== pin.runId || allow.attempt !== 1
           || (pin.releaseRunId !== undefined && allow.release_run_id !== pin.releaseRunId)
           || !runId(allow.release_run_id) || allow.expires_at !== pin.expiresAt) return false;
+      if (env.THREAD_BUILDER_WATCHDOG === "1" && !matchesCodingWatch(readCodingWatch(storage, id), allow, now * 1000)) {
+        receipt = { job_id: id, revision: pin.sourceRevision, workflow_run_id: pin.runId, phase: "release_pending" };
+        return true;
+      }
       const candidate = { job_id: id, issue: pin.issue, revision: pin.sourceRevision,
         workflow_run_id: pin.runId, phase: "claimed", claimed_at: new Date(now * 1000).toISOString() };
       const written = storage.sql.exec(
