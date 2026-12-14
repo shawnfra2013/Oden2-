@@ -54,6 +54,36 @@ def handoff(contract: dict, *, local_sha: str | None,
     }
 
 
+def repair_handoff(contract: dict, failure: dict, *, local_sha: str | None,
+                   clean: bool | None) -> dict:
+    """Prepare one candidate-only repair brief from trusted incident metadata."""
+    checked = handoff(contract, local_sha=local_sha, clean=clean)
+    allowed = {"job_id", "base_sha", "stage", "reason", "delivery"}
+    if (not isinstance(failure, dict) or set(failure) != allowed
+            or not isinstance(failure["job_id"], str)
+            or not 0 < len(failure["job_id"]) <= 64
+            or not failure["job_id"].isascii() or not failure["job_id"].isalnum()
+            or failure["base_sha"] != checked["expected_base_sha"]
+            or failure["stage"] != "approval_acknowledgment"
+            or failure["reason"] != "acknowledgment_deadline_elapsed"
+            or failure["delivery"] not in ("confirmed", "unconfirmed")):
+        raise ValueError("Invalid or mismatched repair incident")
+    return {
+        **checked,
+        "role": "builder",
+        "job_id": failure["job_id"],
+        "failure_stage": failure["stage"],
+        "failure_reason": failure["reason"],
+        "delivery": failure["delivery"],
+        "next_owner": "confirmer",
+        "candidate_only": True,
+        "must_preserve_approval_gate": True,
+        "must_confirm_original_write_before_retry": True,
+        "require_fail_then_pass_regression": True,
+        "must_not_apply_recovery_without_owner_decision": True,
+    }
+
+
 def read_contract(file: Path) -> dict:
     if file.is_symlink() or not file.is_file() or not 0 < file.stat().st_size <= MAX_BYTES:
         raise ValueError("Unsafe contract file")
@@ -63,10 +93,13 @@ def read_contract(file: Path) -> dict:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--contract", type=Path, required=True)
+    parser.add_argument("--failure", type=Path, help="Trusted private incident metadata; no raw logs")
     args = parser.parse_args()
     try:
-        result = handoff(read_contract(args.contract), local_sha=sha_at(),
-                         clean=tracked_clean())
+        contract = read_contract(args.contract)
+        checkout = {"local_sha": sha_at(), "clean": tracked_clean()}
+        result = (repair_handoff(contract, read_contract(args.failure), **checkout)
+                  if args.failure else handoff(contract, **checkout))
     except (ValueError, OSError, TypeError):
         result = {
             "status": "BLOCKED", "reason": "invalid_contract_or_source",
