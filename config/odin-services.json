@@ -47,13 +47,6 @@
       "state": "supported_compatibility_name"
     },
     {
-      "id": "odin-github-bridge",
-      "run": "services/odin-github-bridge/run",
-      "entry": "scripts/odin_github_bridge.py",
-      "installation": "tracked_launcher",
-      "state": "optional_public_diagnostics_not_active_private_mailbox"
-    },
-    {
       "id": "odin-private-mailbox",
       "entry": "scripts/odin_github_bridge.py",
       "installation": "device_generated_launcher",

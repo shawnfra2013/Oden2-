@@ -10,7 +10,6 @@ The machine-readable source is [config/odin-services.json](../config/odin-servic
 | Git sync | None | Tracked runit launcher |
 | Private GitHub mailbox | None | Device-generated runit launcher, script tracked in repo |
 | Task worker | None | Device-generated runit launcher, script tracked in repo |
-| Optional legacy public diagnostics | None | Tracked launcher, **not** the active private mailbox |
 
 **Tailscale phone access:** draft PR #68 proposed `8766` over a Tailscale IPv4 HTTP listener. That is **not** an active main-branch listener or verified HTTPS setup. The required phone path is approved Tailscale HTTPS with a real cellular acceptance test. Don't introduce a dead port into the live registry.
 

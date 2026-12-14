@@ -15,7 +15,7 @@ LINK_RE = re.compile(r"(?<!!)\[[^\]\n]+\]\(([^)\n]+)\)")
 ACTIVE_ENTRYPOINTS = (
     "mobile/server.js", "mobile/app.js", "stage5/server.py", "stage5/app.js",
     "services/git-sync/run", "services/stage5/run",
-    "services/odin-github-bridge/run", "ODIN_WORKFLOW.md", "AGENTS.md",
+    "ODIN_WORKFLOW.md", "AGENTS.md",
 )
 JSON_FILES = (
     "config/odin-services.json", "mobile/package.json",
