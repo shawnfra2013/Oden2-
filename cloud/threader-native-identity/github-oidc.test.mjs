@@ -462,3 +462,31 @@ test("one owner-started run keeps enrollment, Builder, and Confirmer jobs separa
     assert.equal(consumeConfirmerVerdict(storage).disposition, "ready_for_review");
   } finally { db.close(); }
 });
+
+test("staging service identity binds exactly one approved job, Worker, version and revision", async () => {
+  const worker = "thread-supervised-job-pilot", jobId = "a".repeat(32);
+  const version = "11111111-1111-1111-1111-111111111111";
+  const workflow = ".github/workflows/threader-staging-authenticator.yml";
+  const p = { ...pin, purpose: "staging-promotion-grant", worker, jobId, version, workflow,
+    approvalExpiresAt: now + 600 };
+  const c = { ...claims, workflow_ref: pin.repository + "/" + workflow + "@refs/heads/main",
+    aud: "threader:staging:staging-promotion-grant:" + jobId + ":" + pin.runId + ":" +
+      pin.sourceRevision + ":" + worker + ":" + version };
+  const used = new Set();
+  const o = { ...options(), claimOnce: (key) => {
+    if (used.has(key)) return false;
+    used.add(key);
+    return true;
+  } };
+  const accepted = await verifyGitHubRun(token(c), p, o);
+  assert.equal(accepted.sourceRevision, pin.sourceRevision);
+  assert.deepEqual([...used], [pin.repositoryId + ":staging-promotion:" + jobId]);
+  for (const bad of [
+    { aud: c.aud.replace(worker, "production") }, { actor_id: "999" }, { run_attempt: "2" },
+    { workflow_ref: claims.workflow_ref }, { aud: c.aud.replace(version, "22222222-2222-2222-2222-222222222222") },
+  ]) assert.equal(await verifyGitHubRun(token({ ...c, ...bad }), p, o), null);
+  assert.equal(await verifyGitHubRun(token(c), { ...p, approvalExpiresAt: now }, o), null);
+  assert.equal(await verifyGitHubRun(token(c), { ...p, approvalExpiresAt: now + 1 }, o), null);
+  const retry = { ...c, run_id: "991", aud: c.aud.replace(":" + pin.runId + ":", ":991:") };
+  assert.equal(await verifyGitHubRun(token(retry), { ...p, runId: "991" }, o), null);
+});
