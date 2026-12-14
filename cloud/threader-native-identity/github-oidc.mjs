@@ -118,7 +118,17 @@ export async function verifyGitHubRun(token, pin, {
         || c.exp <= c.iat || c.exp <= c.nbf || c.exp - c.iat > 600 || now - c.iat > 600
         || typeof c.jti !== "string" || !/^[A-Za-z0-9_.-]{16,160}$/.test(c.jti)) return denied();
     stage = "issuer_keys_fetch";
-    const fetched = await fetchKeys(jwks, { redirect: "error", cache: "no-store", signal: AbortSignal.timeout(3000) });
+    // Reject redirects without depending on a Workers compatibility flag.
+    const fetched = await fetchKeys(jwks, { redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(3000) });
+    if (fetched.status >= 300 && fetched.status < 400) {
+      stage = "issuer_keys_redirect";
+      return denied();
+    }
+    if (!fetched.ok) {
+      stage = "issuer_keys_http";
+      return denied();
+    }
+    stage = "issuer_keys_response";
     const keys = await readKeys(fetched);
     stage = "issuer_key_selection";
     const matching = keys?.filter((k) => k?.kid === header.kid) ?? [];
