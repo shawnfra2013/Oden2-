@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { handle } from "../job-pilot/route.mjs";
-import { claimBuilder, initBuilderClaims } from "../job-pilot/builder-claim.mjs";
+import { claimBuilder, initBuilderClaims, submitBuilderCandidate } from "../job-pilot/builder-claim.mjs";
 import { verifyGitHubRun } from "./github-oidc.mjs";
 
 const keys = generateKeyPairSync("rsa", { modulusLength: 2048 });
@@ -109,11 +109,19 @@ test("builder is bound to its job, separate from check-only identity, and can cl
     assert.equal(await claimBuilder(storage, { ...env, THREAD_BUILDER_STAGING: "0" }, id, token(c), options()), null);
     const lane = { ...env, THREAD_JOBS: { getByName: (name) => {
       assert.equal(name, "builder-claim:" + id);
-      return { claimBuilder: (jobId, jwt) => claimBuilder(storage, env, jobId, jwt, options()) };
+      return { claimBuilder: (jobId, jwt) => claimBuilder(storage, env, jobId, jwt, options()),
+        submitBuilderCandidate: (jobId, sha, jwt) => submitBuilderCandidate(storage, env, jobId, sha, jwt, options()) };
     } } };
     const req = (jwt) => new Request("https://example.test/builder-claims/" + id, {
       method: "POST", headers: { authorization: "Bearer " + jwt },
     });
+    const candidate = "c".repeat(40);
+    const resultJwt = (sha) => token({ ...c,
+      aud: "threader:staging:builder-result:" + id + ":80:" + pin.sourceRevision + ":" + sha });
+    const submit = (sha, jwt) => handle(new Request("https://example.test/builder-results/" + id + "/" + sha, {
+      method: "POST", headers: { authorization: "Bearer " + jwt },
+    }), lane);
+    assert.equal((await submit(candidate, resultJwt(candidate))).status, 403);
     assert.equal((await handle(req(token()), lane)).status, 403);
     const results = await Promise.all([handle(req(token(c)), lane), handle(req(token(c)), lane)]);
     assert.deepEqual(results.map(r => r.status).sort(), [201, 403]);
@@ -121,6 +129,17 @@ test("builder is bound to its job, separate from check-only identity, and can cl
       job_id: id, issue: 222, revision: pin.sourceRevision, workflow_run_id: "80",
       phase: "claimed", claimed_at: new Date(now * 1000).toISOString() });
     assert.equal(db.prepare("SELECT COUNT(*) AS n FROM builder_claim").get().n, 1);
+    assert.equal((await submit(candidate, token(c))).status, 403);
+    assert.equal((await submit("d".repeat(40), resultJwt(candidate))).status, 403);
+    const first = await submit(candidate, resultJwt(candidate));
+    assert.equal(first.status, 200);
+    const receipt = await first.json();
+    assert.equal(receipt.phase, "candidate");
+    assert.equal(receipt.candidate_head, candidate);
+    const repeat = await submit(candidate, resultJwt(candidate));
+    assert.deepEqual(await repeat.json(), receipt);
+    assert.equal((await submit("d".repeat(40), resultJwt("d".repeat(40)))).status, 403);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM builder_candidate").get().n, 1);
   } finally {
     db.close();
   }

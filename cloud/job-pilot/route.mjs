@@ -129,16 +129,23 @@ async function handleReport(req, env, id, query) {
 export async function handle(req, env) {
   const url = new URL(req.url);
   const [, jobs, id, suffix, ordinal, ...extra] = url.pathname.split("/");
-  if (jobs === "builder-claims" && validId(id) && suffix === undefined) {
+  const isClaim = jobs === "builder-claims" && suffix === undefined;
+  const isCandidate = jobs === "builder-results" && /^[a-f0-9]{40}$/.test(suffix ?? "") && ordinal === undefined;
+  if ((isClaim || isCandidate) && validId(id)) {
     if (env.THREAD_BUILDER_STAGING !== "1") return block(404, "job_unavailable");
     if (req.method !== "POST") return block(405, "method_not_allowed", { Allow: "POST" });
     if (url.search || !(await requestIsEmpty(req))) return block(400, "invalid_claim_request");
     const supplied = (req.headers.get("authorization") ?? "").match(/^Bearer (\S+)$/)?.[1];
     if (!supplied || supplied.length > 12288) return block(401, "authentication_required");
     try {
-      const result = await env.THREAD_JOBS.getByName("builder-claim:" + id).claimBuilder(id, supplied);
-      if (result?.job_id === id && result.phase === "claimed") return json(201, result);
-      return block(403, "claim_not_authorized_or_already_taken");
+      const job = env.THREAD_JOBS.getByName("builder-claim:" + id);
+      const result = isClaim ? await job.claimBuilder(id, supplied)
+        : await job.submitBuilderCandidate(id, suffix, supplied);
+      if (result?.job_id === id && (isClaim ? result.phase === "claimed"
+          : result.phase === "candidate" && result.candidate_head === suffix)) {
+        return json(isClaim ? 201 : 200, result);
+      }
+      return block(403, isClaim ? "claim_not_authorized_or_already_taken" : "candidate_not_authorized_or_conflicting");
     } catch {
       return block(503, "claim_not_verified");
     }

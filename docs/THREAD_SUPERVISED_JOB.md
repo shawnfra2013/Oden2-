@@ -184,3 +184,5 @@ logging secret material or automatically repeating a send.
 ### Staging-only Builder admission
 
 The existing Worker contains a default-off claim route guarded by a server-owned, short-lived exact plan and a distinct pinned GitHub Builder identity. Check-only identities cannot claim. Claims write one durable receipt per job even if admissions race. A claim does not start inference, produce a candidate, independently confirm it, or deliver a wake. The private Builder workflow and same-job result/receipt route must be reviewed and verified before enabling this path in staging; do not enable it as part of review.
+
+A separately scoped Builder result may return the exact candidate SHA only after the same job has been durably claimed. A candidate is never a verifier verdict. Same-candidate replay returns the existing receipt; a conflicting candidate is refused. Independent Confirmer evidence and an authenticated terminal notification still require their own wiring and staging proof.

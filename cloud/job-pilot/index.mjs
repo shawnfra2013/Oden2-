@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { init, jobAction } from "./job.mjs";
-import { claimBuilder, initBuilderClaims } from "./builder-claim.mjs";
+import { claimBuilder, initBuilderClaims, submitBuilderCandidate } from "./builder-claim.mjs";
 import { handle } from "./route.mjs";
 import { reportStatus, runReportAlarm, startReport } from "./report.mjs";
 import { initSnapshots, snapshotAction } from "./snapshot.mjs";
@@ -18,6 +18,10 @@ export class ThreadJob extends DurableObject {
 
   claimBuilder(id, token) {
     return claimBuilder(this.storage, this.settings, id, token);
+  }
+
+  submitBuilderCandidate(id, head, token) {
+    return submitBuilderCandidate(this.storage, this.settings, id, head, token);
   }
 
   snapshot(action, id, value) {
