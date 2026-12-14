@@ -310,7 +310,25 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 history = store.get_messages(conversation_id, limit=12) if conversation_id else None
                 started = time.monotonic()
-                if options:
+                from stage5.self_profile import answer_request, classify_request, snapshot
+
+                request = classify_request(question)
+                verification = "unverified"
+                if request[0] is not None:
+                    status = {}
+                    if request[0] == "about":
+                        from chat_provider import provider_status
+
+                        status = snapshot(
+                            ROOT, provider=actual_provider,
+                            provider_ready=provider_status(os.environ)["ready"],
+                            chat_store=store is not None, heart=False,
+                            dictation=False, readiness=False,
+                            model_id=os.environ.get("ODIN_LOCAL_MODEL"),
+                        )
+                    answer = answer_request(ROOT, request, status)
+                    verification = "workstation_report"
+                elif options:
                     from local_adapter import ask_local
                     answer = ask_local(question, history, **options)
                 else:
@@ -344,7 +362,7 @@ class Handler(BaseHTTPRequestHandler):
                 "answer": answer,
                 "provider": actual_provider,
                 "elapsed_ms": elapsed_ms,
-                "verification": "unverified",
+                "verification": verification,
                 "persisted": store is not None,
                 **({"conversation_id": conversation_id} if store is not None else {})
             })
