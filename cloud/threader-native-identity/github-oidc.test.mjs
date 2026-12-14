@@ -205,6 +205,29 @@ test("builder is bound to its job, separate from check-only identity, and can cl
     assert.equal(observed.candidate_head, candidate);
     assert.deepEqual(consumeConfirmerVerdict(storage, () => "2026-12-14T18:10:00Z"), observed);
     assert.equal(db.prepare("SELECT COUNT(*) AS n FROM orchestrator_ack").get().n, 1);
+    // Fresh supervised registration: the plan pins the actor and workflows,
+    // but the Builder and release run IDs are not known before dispatch.
+    db.exec("DELETE FROM builder_claim; DELETE FROM builder_release; DELETE FROM builder_candidate;");
+    const dynamic = { ...build, registration: "release-action" };
+    delete dynamic.runId;
+    delete dynamic.releaseRunId;
+    const stage = { ...env, THREAD_BUILDER_PLAN: JSON.stringify(dynamic) };
+    const exact = { ...options(), proposedRun: "80", releaseRun: "82" };
+    assert.equal((await claimBuilder(storage, stage, id, token(c), exact)).phase, "release_pending");
+    assert.equal(await claimBuilder(storage, stage, id, token(c), { ...exact, proposedRun: "90" }), null);
+    assert.equal(await releaseBuilder(storage, stage, id, token(c), exact), null);
+    assert.equal(await releaseBuilder(storage, stage, id, token(releaseClaims),
+      { ...exact, proposedRun: "90" }), null);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM builder_release").get().n, 0);
+    const registration = await releaseBuilder(storage, stage, id, token(releaseClaims), exact);
+    assert.equal(registration.builder_run_id, "80");
+    assert.deepEqual(await releaseBuilder(storage, stage, id, token(releaseClaims), exact), registration);
+    const competing = { ...releaseClaims, aud: releaseClaims.aud.replace(/:80$/, ":90") };
+    assert.equal(await releaseBuilder(storage, stage, id, token(competing),
+      { ...exact, proposedRun: "90" }), null);
+    assert.equal((await claimBuilder(storage, stage, id, token(c), exact)).phase, "claimed");
+    assert.equal(await claimBuilder(storage, stage, id, token(c), exact), null);
+    assert.equal((await submitBuilderCandidate(storage, stage, id, candidate, resultJwt(candidate), exact)).phase, "candidate");
   } finally {
     db.close();
   }

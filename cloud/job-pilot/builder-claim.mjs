@@ -21,9 +21,23 @@ function activePlan(env, id, now) {
   return pin;
 }
 
+const runId = (v) => typeof v === "string" && /^[1-9][0-9]{0,19}$/.test(v);
+function claimPlan(storage, env, id, now, proposed) {
+  const pin = activePlan(env, id, now);
+  if (!pin || pin.registration !== "release-action") return pin;
+  if (pin.runId !== undefined || pin.releaseRunId !== undefined) return null;
+  const row = storage.sql.exec("SELECT payload FROM builder_release WHERE id = ?", id).toArray()[0];
+  const bound = row ? JSON.parse(row.payload) : null;
+  if (!bound) return runId(proposed) ? { ...pin, runId: proposed } : null;
+  if (bound.job_id !== id || bound.revision !== pin.sourceRevision || bound.expires_at !== pin.expiresAt
+      || bound.phase !== "released" || bound.attempt !== 1 || !runId(bound.builder_run_id)
+      || !runId(bound.release_run_id) || (proposed !== undefined && proposed !== bound.builder_run_id)) return null;
+  return { ...pin, runId: bound.builder_run_id, releaseRunId: bound.release_run_id };
+}
+
 export async function claimBuilder(storage, env, id, token, options = {}) {
   const now = options.now ?? Math.floor(Date.now() / 1000);
-  const pin = activePlan(env, id, now);
+  const pin = claimPlan(storage, env, id, now, options.proposedRun);
   if (!pin) return null;
   let receipt = null;
   const verified = await verifyGitHubRun(token, pin, {
@@ -41,7 +55,8 @@ export async function claimBuilder(storage, env, id, token, options = {}) {
       const allow = JSON.parse(row.payload);
       if (allow?.phase !== "released" || allow.job_id !== id || allow.revision !== pin.sourceRevision
           || allow.builder_run_id !== pin.runId || allow.attempt !== 1
-          || allow.release_run_id !== pin.releaseRunId || allow.expires_at !== pin.expiresAt) return false;
+          || (pin.releaseRunId !== undefined && allow.release_run_id !== pin.releaseRunId)
+          || !runId(allow.release_run_id) || allow.expires_at !== pin.expiresAt) return false;
       const candidate = { job_id: id, issue: pin.issue, revision: pin.sourceRevision,
         workflow_run_id: pin.runId, phase: "claimed", claimed_at: new Date(now * 1000).toISOString() };
       const written = storage.sql.exec(
@@ -58,7 +73,7 @@ export async function claimBuilder(storage, env, id, token, options = {}) {
 
 export async function submitBuilderCandidate(storage, env, id, head, token, options = {}) {
   const now = options.now ?? Math.floor(Date.now() / 1000);
-  const pin = activePlan(env, id, now);
+  const pin = claimPlan(storage, env, id, now);
   if (!pin || typeof head !== "string" || !/^[a-f0-9]{40}$/.test(head) || head === pin.sourceRevision) return null;
   let receipt = null;
   const verified = await verifyGitHubRun(token, { ...pin, purpose: "builder-result", candidateHead: head }, {
@@ -90,7 +105,7 @@ export async function submitBuilderCandidate(storage, env, id, head, token, opti
 
 export async function receiveConfirmerVerdict(storage, env, id, head, verdict, digest, token, options = {}) {
   const now = options.now ?? Math.floor(Date.now() / 1000);
-  const plan = activePlan(env, id, now);
+  const plan = claimPlan(storage, env, id, now);
   if (!plan || !/^[a-f0-9]{40}$/.test(head ?? "") || !["PASS", "FAIL"].includes(verdict)
       || !/^[a-f0-9]{64}$/.test(digest ?? "") || typeof plan.confirmerRunId !== "string"
       || plan.confirmerRunId === plan.runId || !/^[a-f0-9]{40}$/.test(plan.confirmerWorkflowSha ?? "")
@@ -160,7 +175,14 @@ export function consumeConfirmerVerdict(storage, clock = () => new Date().toISOS
 
 export async function releaseBuilder(storage, env, id, token, options = {}) {
   const now = options.now ?? Math.floor(Date.now() / 1000);
-  const plan = activePlan(env, id, now);
+  let plan = activePlan(env, id, now);
+  if (plan?.registration === "release-action") {
+    if (plan.runId !== undefined || plan.releaseRunId !== undefined
+        || !runId(options.proposedRun) || !runId(options.releaseRun)) return null;
+    plan = { ...plan, runId: options.proposedRun, releaseRunId: options.releaseRun };
+  } else if (options.proposedRun !== undefined || options.releaseRun !== undefined) {
+    return null;
+  }
   if (!plan || typeof plan.releaseRunId !== "string" || plan.releaseRunId === plan.runId
       || !/^[a-f0-9]{40}$/.test(plan.releaseWorkflowSha ?? "")
       || typeof plan.releaseActorId !== "string") return null;

@@ -18,21 +18,21 @@ export class ThreadJob extends DurableObject {
     this.releaseWait = releaseWaiter();
   }
 
-  async releaseBuilder(id, token) {
-    const receipt = await releaseBuilder(this.storage, this.settings, id, token);
+  async releaseBuilder(id, token, proposedRun, releaseRun) {
+    const receipt = await releaseBuilder(this.storage, this.settings, id, token, { proposedRun, releaseRun });
     if (receipt) this.releaseWait.notify(receipt.builder_run_id);
     return receipt;
   }
 
-  async claimBuilder(id, token) {
-    const pending = await claimBuilder(this.storage, this.settings, id, token);
+  async claimBuilder(id, token, proposedRun) {
+    const pending = await claimBuilder(this.storage, this.settings, id, token, { proposedRun });
     if (pending?.phase !== "release_pending") return pending;
     const signaled = await this.releaseWait.wait(pending.workflow_run_id, () => {
       const row = this.storage.sql.exec("SELECT id FROM builder_release WHERE id = ?", id).toArray()[0];
       return row?.id === id;
     });
     // The signal isn't authority. Re-check the token and durable exact release.
-    return signaled ? claimBuilder(this.storage, this.settings, id, token) : pending;
+    return signaled ? claimBuilder(this.storage, this.settings, id, token, { proposedRun }) : pending;
   }
 
   submitBuilderCandidate(id, head, token) {
