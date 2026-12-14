@@ -1,6 +1,6 @@
 # Thread GitHub task board
 
-**GitHub Issues is the work queue.** Do not create a competing backlog in older stage documents. Each issue progresses **Planned → In progress → Tests passed → Device verified → Closed**, based on linked evidence. A completed GitHub test is not a physical Odin 2 or iPhone verification.
+**GitHub Issues is the work queue.** Do not create a competing backlog in older stage documents. Each issue progresses **Planned → In progress → Tests passed → Closed**, with live staging or device verification before closure when that is part of the approved scope. A completed GitHub test is not a physical Odin 2 or iPhone verification.
 
 ## Integrated priority list — 20 improvements
 
@@ -31,7 +31,7 @@
 | 19 | [#76 — Private phone route + mailbox](https://github.com/shawnfra2013/Oden2-/issues/76) | Planned | AI builds code; operator approves network/security settings | Approved Tailscale HTTPS route and fresh matched private replies |
 | 20 | [#78 — Encrypted iPhone auto-resume](https://github.com/shawnfra2013/Oden2-/issues/78) | Source reconnect and explicit failed-receipt recovery merged [#145](https://github.com/shawnfra2013/Oden2-/pull/145); paired iPhone cellular proof pending | AI builds code; operator performs cellular acceptance | Trusted reopen, refresh and pending-message recovery with encrypted response |
 
-**Reporting rule:** a missing, stale, or unreachable source is **UNVERIFIED**; a demonstrated defect is **FAIL**. Neither counts as passing. Every item needs exact revision, relevant test, and an explicit device/phone acceptance record before closure.
+**Reporting rule:** a missing, stale, or unreachable source is **UNVERIFIED**; a demonstrated defect is **FAIL**. Neither counts as passing. Every item needs exact revision and relevant tests. Require live staging proof for live cloud claims and device/phone acceptance only for the named device in scope. GitHub-only work does not require device evidence.
 
 ## Supporting delivery and research work
 
