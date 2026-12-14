@@ -31,7 +31,7 @@
 | 19 | [#76 — Private phone route + mailbox](https://github.com/shawnfra2013/Oden2-/issues/76) | Planned | AI builds code; operator approves network/security settings | Approved Tailscale HTTPS route and fresh matched private replies |
 | 20 | [#78 — Encrypted iPhone auto-resume](https://github.com/shawnfra2013/Oden2-/issues/78) | Source reconnect and explicit failed-receipt recovery merged [#145](https://github.com/shawnfra2013/Oden2-/pull/145); paired iPhone cellular proof pending | AI builds code; operator performs cellular acceptance | Trusted reopen, refresh and pending-message recovery with encrypted response |
 
-**Reporting rule:** a missing, stale, or unreachable source is **UNVERIFIED**; a demonstrated defect is **FAIL**. Neither counts as passing. Every item needs exact revision, relevant test, and an explicit device/phone acceptance record before closure.
+**Reporting rule:** a missing, stale, or unreachable source is **UNVERIFIED**; a demonstrated defect is **FAIL**. Neither counts as passing. Every item needs its exact revision and relevant test evidence. For GitHub-only or cloud work, record the required exact-revision source or live cloud checks; a device is not a prerequisite. For an install, rollout, or client-specific runtime change, also record acceptance on the named target before claiming it is live. Keep iPhone/iOS, Odin 2/Android, and Samsung/Windows 11 acceptance separate, as required by the [operating guide](WORK_WITH_ODIN.md) and [release gates](RELEASE_GATES.md).
 
 ## Supporting delivery and research work
 
