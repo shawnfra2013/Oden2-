@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { init, jobAction } from "./job.mjs";
-import { enrollWorkflowRevision, claimBuilder, initBuilderClaims, submitBuilderCandidate, receiveConfirmerVerdict, consumeConfirmerVerdict, releaseBuilder } from "./builder-claim.mjs";
+import { authorizeHeldBuilder, enrollWorkflowRevision, claimBuilder, initBuilderClaims, submitBuilderCandidate, receiveConfirmerVerdict, consumeConfirmerVerdict, releaseBuilder } from "./builder-claim.mjs";
 import { releaseWaiter } from "./release-wait.mjs";
 import { armCodingWatch, initCodingWatch, inspectCodingWatch } from "./coding-watchdog.mjs";
 import { handle } from "./route.mjs";
@@ -38,6 +38,11 @@ export class ThreadJob extends DurableObject {
   async claimBuilder(id, token, proposedRun) {
     const pending = await claimBuilder(this.storage, this.settings, id, token, { proposedRun });
     if (pending?.phase !== "release_pending") return pending;
+    const authorized = authorizeHeldBuilder(this.storage, this.settings, id, pending);
+    if (authorized) {
+      if (!await armCodingWatch(this.storage, authorized, (deadline) => this.storage.setAlarm(deadline))) return null;
+      return claimBuilder(this.storage, this.settings, id, token, { proposedRun });
+    }
     const signaled = await this.releaseWait.wait(pending.workflow_run_id, () => {
       const row = this.storage.sql.exec("SELECT id FROM builder_release WHERE id = ?", id).toArray()[0];
       const watch = this.storage.sql.exec("SELECT payload FROM coding_watch WHERE id = ?", id).toArray()[0];
