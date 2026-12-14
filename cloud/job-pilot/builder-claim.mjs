@@ -4,6 +4,7 @@ import { validId } from "./job.mjs";
 import { verifyGitHubRun } from "../threader-native-identity/github-oidc.mjs";
 
 export function initBuilderClaims(sql) {
+  sql.exec("CREATE TABLE IF NOT EXISTS workflow_enrollment (id TEXT PRIMARY KEY, payload TEXT NOT NULL)");
   sql.exec("CREATE TABLE IF NOT EXISTS builder_release (id TEXT PRIMARY KEY, payload TEXT NOT NULL)");
   sql.exec("CREATE TABLE IF NOT EXISTS builder_claim (id TEXT PRIMARY KEY, payload TEXT NOT NULL)");
   sql.exec("CREATE TABLE IF NOT EXISTS builder_candidate (id TEXT PRIMARY KEY, payload TEXT NOT NULL)");
@@ -23,8 +24,50 @@ function activePlan(env, id, now) {
 }
 
 const runId = (v) => typeof v === "string" && /^[1-9][0-9]{0,19}$/.test(v);
-function claimPlan(storage, env, id, now, proposed) {
+const revision = (v) => typeof v === "string" && /^[a-f0-9]{40}$/.test(v);
+function approvedWorkflowPlan(storage, env, id, now) {
   const pin = activePlan(env, id, now);
+  if (pin?.workflowRegistration === undefined) return pin;
+  if (pin.workflowRegistration !== "github-action" || pin.registration !== "release-action") return null;
+  const row = storage.sql.exec("SELECT payload FROM workflow_enrollment WHERE id = ?", id).toArray()[0];
+  const bound = row && JSON.parse(row.payload);
+  if (!bound || bound.phase !== "workflow_registered" || bound.job_id !== id
+      || bound.revision !== pin.sourceRevision || bound.expires_at !== pin.expiresAt
+      || !revision(bound.workflow_sha)) return null;
+  return { ...pin, workflowSha: bound.workflow_sha, releaseWorkflowSha: bound.workflow_sha,
+    confirmerWorkflowSha: bound.workflow_sha };
+}
+
+export async function enrollWorkflowRevision(storage, env, id, workflowSha, enrollmentRun, token, options = {}) {
+  const now = options.now ?? Math.floor(Date.now() / 1000);
+  const plan = activePlan(env, id, now);
+  if (plan?.workflowRegistration !== "github-action" || plan.registration !== "release-action"
+      || !runId(enrollmentRun) || !revision(workflowSha) || !revision(plan.sourceRevision)
+      || !runId(plan.releaseActorId) || ["workflowSha", "releaseWorkflowSha", "confirmerWorkflowSha"]
+        .some((field) => plan[field] !== undefined)) return null;
+  const pin = { ...plan, purpose: "workflow-enrollment", workflowSha, runId: enrollmentRun,
+    actorId: plan.releaseActorId, workflow: ".github/workflows/threader-approved-release.yml" };
+  let receipt = null;
+  const verified = await verifyGitHubRun(token, pin, { ...options, now,
+    claimOnce: () => storage.transactionSync(() => {
+      const expected = { job_id: id, revision: plan.sourceRevision, workflow_sha: workflowSha,
+        enrollment_run_id: enrollmentRun, expires_at: plan.expiresAt, phase: "workflow_registered" };
+      storage.sql.exec(
+        "INSERT INTO workflow_enrollment (id, payload) VALUES (?, ?) ON CONFLICT(id) DO NOTHING",
+        id, JSON.stringify(expected),
+      );
+      const row = storage.sql.exec("SELECT payload FROM workflow_enrollment WHERE id = ?", id).toArray()[0];
+      const saved = row && JSON.parse(row.payload);
+      if (!saved || Object.entries(expected).some(([k, v]) => saved[k] !== v)) return false;
+      receipt = saved;
+      return true;
+    }),
+  });
+  return verified ? receipt : null;
+}
+
+function claimPlan(storage, env, id, now, proposed) {
+  const pin = approvedWorkflowPlan(storage, env, id, now);
   if (!pin || pin.registration !== "release-action") return pin;
   if (pin.runId !== undefined || pin.releaseRunId !== undefined) return null;
   const row = storage.sql.exec("SELECT payload FROM builder_release WHERE id = ?", id).toArray()[0];
@@ -180,7 +223,7 @@ export function consumeConfirmerVerdict(storage, clock = () => new Date().toISOS
 
 export async function releaseBuilder(storage, env, id, token, options = {}) {
   const now = options.now ?? Math.floor(Date.now() / 1000);
-  let plan = activePlan(env, id, now);
+  let plan = approvedWorkflowPlan(storage, env, id, now);
   if (plan?.registration === "release-action") {
     if (plan.runId !== undefined || plan.releaseRunId !== undefined
         || !runId(options.proposedRun) || !runId(options.releaseRun)) return null;
