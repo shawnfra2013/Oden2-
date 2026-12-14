@@ -68,20 +68,26 @@ export async function verifyGitHubRun(token, pin, {
     const c = JSON.parse(utf8.decode(decode(p)));
     const buildClaim = pin.purpose === "builder-claim";
     const buildResult = pin.purpose === "builder-result";
-    if (pin.purpose !== undefined && !buildClaim && !buildResult) return null;
+    const confirm = pin.purpose === "confirmer-verdict";
+    if (pin.purpose !== undefined && !buildClaim && !buildResult && !confirm) return null;
     const proof = pin.stageProof === true;
     if ((buildClaim || buildResult) && (proof || !/^[a-f0-9]{32}$/.test(pin.jobId ?? "")
                       || pin.workflow !== ".github/workflows/threader-approved-build.yml")) return null;
     if (proof && pin.workflow !== ".github/workflows/threader-native-wake-proof.yml") return null;
-    if (buildResult && (!sha.test(pin.candidateHead ?? "") || pin.candidateHead === pin.sourceRevision)) return null;
+    if (confirm && (proof || !/^[a-f0-9]{32}$/.test(pin.jobId ?? "")
+                    || pin.workflow !== ".github/workflows/threader-approved-confirm.yml"
+                    || !["PASS", "FAIL"].includes(pin.verdict)
+                    || !/^[a-f0-9]{64}$/.test(pin.checkDigest ?? ""))) return null;
+    if ((buildResult || confirm) && (!sha.test(pin.candidateHead ?? "") || pin.candidateHead === pin.sourceRevision)) return null;
     const ref = proof ? "refs/heads/dev/thread-receipt-wake" : "refs/heads/main";
     const [owner, repo] = pin.repository.split("/");
     const subjects = ["repo:" + pin.repository + ":ref:" + ref,
       "repo:" + owner + "@" + pin.ownerId + "/" + repo + "@" + pin.repositoryId + ":ref:" + ref];
     const expected = {
-      iss: issuer, aud: buildClaim || buildResult
+      iss: issuer, aud: buildClaim || buildResult || confirm
         ? "threader:staging:" + pin.purpose + ":" + pin.jobId + ":" + pin.runId + ":" + pin.sourceRevision
-          + (buildResult ? ":" + pin.candidateHead : "")
+          + (buildResult || confirm ? ":" + pin.candidateHead : "")
+          + (confirm ? ":" + pin.verdict + ":" + pin.checkDigest : "")
         : "threader:staging:source-check:" + pin.runId + ":" + pin.sourceRevision,
       repository: pin.repository, repository_id: pin.repositoryId, repository_owner_id: pin.ownerId,
       repository_visibility: "private", actor_id: pin.actorId, ref, ref_type: "branch",

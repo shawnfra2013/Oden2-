@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { handle } from "../job-pilot/route.mjs";
-import { claimBuilder, initBuilderClaims, submitBuilderCandidate } from "../job-pilot/builder-claim.mjs";
+import { claimBuilder, initBuilderClaims, submitBuilderCandidate, receiveConfirmerVerdict } from "../job-pilot/builder-claim.mjs";
 import { verifyGitHubRun } from "./github-oidc.mjs";
 
 const keys = generateKeyPairSync("rsa", { modulusLength: 2048 });
@@ -100,7 +100,9 @@ test("builder is bound to its job, separate from check-only identity, and can cl
     }};
     const id = "a".repeat(32);
     const build = { ...pin, jobId: id, purpose: "builder-claim", issue: 222,
-      expiresAt: now + 300, workflow: ".github/workflows/threader-approved-build.yml" };
+      expiresAt: now + 300, workflow: ".github/workflows/threader-approved-build.yml",
+      confirmerRunId: "81", confirmerWorkflowSha: "d".repeat(40), confirmerActorId: "789",
+      confirmerCheckDigest: "f".repeat(64) };
     const env = { THREAD_BUILDER_STAGING: "1", THREAD_BUILDER_PLAN: JSON.stringify(build) };
     const c = { ...claims, aud: "threader:staging:builder-claim:" + id + ":80:" + pin.sourceRevision,
       workflow_ref: pin.repository + "/" + build.workflow + "@refs/heads/main" };
@@ -110,7 +112,9 @@ test("builder is bound to its job, separate from check-only identity, and can cl
     const lane = { ...env, THREAD_JOBS: { getByName: (name) => {
       assert.equal(name, "builder-claim:" + id);
       return { claimBuilder: (jobId, jwt) => claimBuilder(storage, env, jobId, jwt, options()),
-        submitBuilderCandidate: (jobId, sha, jwt) => submitBuilderCandidate(storage, env, jobId, sha, jwt, options()) };
+        submitBuilderCandidate: (jobId, sha, jwt) => submitBuilderCandidate(storage, env, jobId, sha, jwt, options()),
+        receiveConfirmerVerdict: (jobId, sha, verdict, digest, jwt) =>
+          receiveConfirmerVerdict(storage, env, jobId, sha, verdict, digest, jwt, options()) };
     } } };
     const req = (jwt) => new Request("https://example.test/builder-claims/" + id, {
       method: "POST", headers: { authorization: "Bearer " + jwt },
@@ -140,6 +144,31 @@ test("builder is bound to its job, separate from check-only identity, and can cl
     assert.deepEqual(await repeat.json(), receipt);
     assert.equal((await submit("d".repeat(40), resultJwt("d".repeat(40)))).status, 403);
     assert.equal(db.prepare("SELECT COUNT(*) AS n FROM builder_candidate").get().n, 1);
+    const digest = "f".repeat(64);
+    const verdictClaims = (head, verdict) => ({
+      ...claims,
+      aud: "threader:staging:confirmer-verdict:" + id + ":81:" + pin.sourceRevision
+        + ":" + head + ":" + verdict + ":" + digest,
+      run_id: "81", sha: "d".repeat(40), workflow_sha: "d".repeat(40),
+      workflow_ref: pin.repository + "/.github/workflows/threader-approved-confirm.yml@refs/heads/main",
+    });
+    const confirm = (head, verdict, jwt) => handle(new Request(
+      "https://example.test/confirmer-results/" + id + "/" + head + "/" + verdict + "/" + digest, {
+        method: "POST", headers: { authorization: "Bearer " + jwt },
+      }), lane);
+    assert.equal((await confirm(candidate, "PASS", resultJwt(candidate))).status, 403);
+    const other = "e".repeat(40);
+    assert.equal((await confirm(other, "PASS", token(verdictClaims(other, "PASS")))).status, 403);
+    const good = await confirm(candidate, "PASS", token(verdictClaims(candidate, "PASS")));
+    assert.equal(good.status, 200);
+    const verdict = await good.json();
+    assert.equal(verdict.phase, "verdict_received");
+    assert.equal(verdict.builder_run_id, "80");
+    assert.equal(verdict.confirmer_run_id, "81");
+    const reread = await confirm(candidate, "PASS", token(verdictClaims(candidate, "PASS")));
+    assert.deepEqual(await reread.json(), verdict);
+    assert.equal((await confirm(candidate, "FAIL", token(verdictClaims(candidate, "FAIL")))).status, 403);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM confirmer_verdict").get().n, 1);
   } finally {
     db.close();
   }

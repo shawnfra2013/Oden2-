@@ -5,6 +5,7 @@ import { verifyGitHubRun } from "../threader-native-identity/github-oidc.mjs";
 export function initBuilderClaims(sql) {
   sql.exec("CREATE TABLE IF NOT EXISTS builder_claim (id TEXT PRIMARY KEY, payload TEXT NOT NULL)");
   sql.exec("CREATE TABLE IF NOT EXISTS builder_candidate (id TEXT PRIMARY KEY, payload TEXT NOT NULL)");
+  sql.exec("CREATE TABLE IF NOT EXISTS confirmer_verdict (id TEXT PRIMARY KEY, payload TEXT NOT NULL)");
 }
 
 function activePlan(env, id, now) {
@@ -67,6 +68,45 @@ export async function submitBuilderCandidate(storage, env, id, head, token, opti
       if (result?.job_id !== id || result.issue !== pin.issue || result.base_revision !== pin.sourceRevision
           || result.candidate_head !== head || result.workflow_run_id !== pin.runId || result.phase !== "candidate") return false;
       receipt = result;
+      return true;
+    }),
+  });
+  return verified ? receipt : null;
+}
+
+export async function receiveConfirmerVerdict(storage, env, id, head, verdict, digest, token, options = {}) {
+  const now = options.now ?? Math.floor(Date.now() / 1000);
+  const plan = activePlan(env, id, now);
+  if (!plan || !/^[a-f0-9]{40}$/.test(head ?? "") || !["PASS", "FAIL"].includes(verdict)
+      || !/^[a-f0-9]{64}$/.test(digest ?? "") || typeof plan.confirmerRunId !== "string"
+      || plan.confirmerRunId === plan.runId || !/^[a-f0-9]{40}$/.test(plan.confirmerWorkflowSha ?? "")
+      || typeof plan.confirmerActorId !== "string" || plan.confirmerCheckDigest !== digest) return null;
+  let receipt = null;
+  const pin = { ...plan, purpose: "confirmer-verdict", candidateHead: head, verdict, checkDigest: digest,
+    workflow: ".github/workflows/threader-approved-confirm.yml", runId: plan.confirmerRunId,
+    workflowSha: plan.confirmerWorkflowSha, actorId: plan.confirmerActorId };
+  const verified = await verifyGitHubRun(token, pin, {
+    ...options,
+    now,
+    claimOnce: () => storage.transactionSync(() => {
+      const row = storage.sql.exec("SELECT payload FROM builder_candidate WHERE id = ?", id).toArray()[0];
+      if (!row) return false;
+      const proposal = JSON.parse(row.payload);
+      if (proposal?.phase !== "candidate" || proposal.job_id !== id || proposal.issue !== plan.issue
+          || proposal.base_revision !== plan.sourceRevision || proposal.candidate_head !== head
+          || proposal.workflow_run_id !== plan.runId) return false;
+      const item = { job_id: id, issue: plan.issue, candidate_head: head, base_revision: plan.sourceRevision,
+        builder_run_id: plan.runId, confirmer_run_id: pin.runId, check_digest: digest, verdict,
+        phase: "verdict_received", received_at: new Date(now * 1000).toISOString() };
+      storage.sql.exec(
+        "INSERT INTO confirmer_verdict (id, payload) VALUES (?, ?) ON CONFLICT(id) DO NOTHING RETURNING id",
+        id, JSON.stringify(item),
+      ).toArray();
+      const saved = JSON.parse(storage.sql.exec("SELECT payload FROM confirmer_verdict WHERE id = ?", id)
+        .toArray()[0].payload);
+      const stable = Object.keys(item).filter((key) => key !== "received_at");
+      if (!saved || stable.some((key) => saved[key] !== item[key])) return false;
+      receipt = saved;
       return true;
     }),
   });
