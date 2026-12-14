@@ -30,3 +30,18 @@ test("approval pending, stale, denied, and unknown are not interchangeable", () 
   assert.equal(stagingHandoff({ approval: "unconfirmed" }).action, "reconcile_approval");
   assert.equal(stagingHandoff({ approval: "approved", enrollment, held }).action, "release_exact_builder");
 });
+
+test("handoff says who is waiting for what without inventing a deadline", () => {
+  const b = stagingHandoff({ enrollment, held: { state: "queued" },
+    deadlines: { await_exact_hold: 1800000120000 } });
+  assert.equal(b.owner, "github");
+  assert.equal(b.expected_proof, "signed_builder_hold");
+  assert.equal(b.deadline_ms, 1800000120000);
+  assert.equal(b.deadline_required, true);
+  assert.equal(stagingHandoff(snapshot).expected_proof, "independent_exact_candidate_verdict");
+  const u = stagingHandoff({ enrollment, held: { state: "queued" },
+    deadlines: { await_exact_hold: "invented" } });
+  assert.equal(u.deadline_ms, null);
+  assert.equal(u.deadline_required, true);
+  assert.equal(stagingHandoff({ approval: "pending" }).deadline_required, false);
+});
