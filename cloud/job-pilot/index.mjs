@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { init, jobAction } from "./job.mjs";
-import { claimBuilder, initBuilderClaims, submitBuilderCandidate, receiveConfirmerVerdict, consumeConfirmerVerdict, releaseBuilder } from "./builder-claim.mjs";
+import { enrollWorkflowRevision, claimBuilder, initBuilderClaims, submitBuilderCandidate, receiveConfirmerVerdict, consumeConfirmerVerdict, releaseBuilder } from "./builder-claim.mjs";
 import { releaseWaiter } from "./release-wait.mjs";
 import { armCodingWatch, initCodingWatch, inspectCodingWatch } from "./coding-watchdog.mjs";
 import { handle } from "./route.mjs";
@@ -18,6 +18,10 @@ export class ThreadJob extends DurableObject {
     initSnapshots(this.storage.sql);
     initCodingWatch(this.storage.sql);
     this.releaseWait = releaseWaiter();
+  }
+
+  enrollWorkflowRevision(id, workflowSha, enrollmentRun, token) {
+    return enrollWorkflowRevision(this.storage, this.settings, id, workflowSha, enrollmentRun, token);
   }
 
   async releaseBuilder(id, token, proposedRun, releaseRun) {
