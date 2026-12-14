@@ -1,7 +1,7 @@
 name: Offline chat browser acceptance
 on:
   pull_request:
-    branches: ["main", "dev/220-workers-ai-free-probe"]
+    branches: ["main", "dev/220-workers-ai-free-probe", "thread/staging-builder-claim"]
   push:
     branches: [main]
 permissions:
@@ -12,6 +12,9 @@ jobs:
       github.event_name != 'pull_request' || github.base_ref == 'main' ||
       (github.base_ref == 'dev/220-workers-ai-free-probe' &&
        github.head_ref == 'thread/staging-builder-claim' &&
+       github.event.pull_request.head.repo.id == github.event.repository.id) ||
+      (github.base_ref == 'thread/staging-builder-claim' &&
+       github.head_ref == 'thread/test-one-late-pending-candidate' &&
        github.event.pull_request.head.repo.id == github.event.repository.id)
     runs-on: ubuntu-24.04
     steps:
