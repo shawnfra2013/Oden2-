@@ -1,0 +1,24 @@
+name: Thread staging workflow enrollment tests
+on:
+  pull_request:
+    branches: [thread/staging-coding-watchdog]
+    paths:
+      - "cloud/job-pilot/**"
+      - "cloud/threader-native-identity/**"
+      - ".github/workflows/thread-workflow-enrollment-ci.yml"
+permissions:
+  contents: read
+jobs:
+  enrollment:
+    if: github.repository_id == '1414399089' && github.event.pull_request.head.repo.id == github.event.repository.id && github.head_ref == 'dev/190-github-staging-enrollment'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify signed workflow enrollment and job-route regressions
+        run: node --test cloud/threader-native-identity/github-oidc.test.mjs cloud/job-pilot/job.test.mjs
