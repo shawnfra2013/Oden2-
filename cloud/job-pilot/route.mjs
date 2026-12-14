@@ -129,6 +129,20 @@ async function handleReport(req, env, id, query) {
 export async function handle(req, env) {
   const url = new URL(req.url);
   const [, jobs, id, suffix, ordinal, ...extra] = url.pathname.split("/");
+  if (jobs === "builder-claims" && validId(id) && suffix === undefined) {
+    if (env.THREAD_BUILDER_STAGING !== "1") return block(404, "job_unavailable");
+    if (req.method !== "POST") return block(405, "method_not_allowed", { Allow: "POST" });
+    if (url.search || !(await requestIsEmpty(req))) return block(400, "invalid_claim_request");
+    const supplied = (req.headers.get("authorization") ?? "").match(/^Bearer (\S+)$/)?.[1];
+    if (!supplied || supplied.length > 12288) return block(401, "authentication_required");
+    try {
+      const result = await env.THREAD_JOBS.getByName("builder-claim:" + id).claimBuilder(id, supplied);
+      if (result?.job_id === id && result.phase === "claimed") return json(201, result);
+      return block(403, "claim_not_authorized_or_already_taken");
+    } catch {
+      return block(503, "claim_not_verified");
+    }
+  }
   if (jobs === "reports" && validId(id) && suffix === undefined) {
     return handleReport(req, env, id, url.searchParams);
   }

@@ -83,7 +83,7 @@ jobs:
           node-version: "22"
 
       - name: Test Thread Cloudflare Worker offline
-        run: node --test cloud/worker/index.test.mjs cloud/job-pilot/job.test.mjs
+        run: node --test cloud/worker/index.test.mjs cloud/job-pilot/job.test.mjs cloud/threader-native-identity/github-oidc.test.mjs
 
       - name: Install mobile dependencies
         run: npm ci --prefix mobile --no-audit --no-fund --ignore-scripts

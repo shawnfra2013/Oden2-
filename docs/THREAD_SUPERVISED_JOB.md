@@ -180,3 +180,7 @@ responses. Cloudflare's staging compatibility date did not support
 `redirect: "error"`; the runtime rejected the request before it reached GitHub.
 Lookup failures and uncertain sends now leave separate durable status, without
 logging secret material or automatically repeating a send.
+
+### Staging-only Builder admission
+
+The existing Worker contains a default-off claim route guarded by a server-owned, short-lived exact plan and a distinct pinned GitHub Builder identity. Check-only identities cannot claim. Claims write one durable receipt per job even if admissions race. A claim does not start inference, produce a candidate, independently confirm it, or deliver a wake. The private Builder workflow and same-job result/receipt route must be reviewed and verified before enabling this path in staging; do not enable it as part of review.
