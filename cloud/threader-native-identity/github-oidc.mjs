@@ -70,7 +70,10 @@ export async function verifyGitHubRun(token, pin, {
     const buildResult = pin.purpose === "builder-result";
     const confirm = pin.purpose === "confirmer-verdict";
     const release = pin.purpose === "builder-release";
-    if (pin.purpose !== undefined && !buildClaim && !buildResult && !confirm && !release) return null;
+    const enroll = pin.purpose === "workflow-enrollment";
+    if (enroll && (pin.stageProof === true || !/^[a-f0-9]{32}$/.test(pin.jobId ?? "")
+        || pin.workflow !== ".github/workflows/threader-approved-release.yml")) return null;
+    if (pin.purpose !== undefined && !buildClaim && !buildResult && !confirm && !release && !enroll) return null;
     const proof = pin.stageProof === true;
     if ((buildClaim || buildResult) && (proof || !/^[a-f0-9]{32}$/.test(pin.jobId ?? "")
                       || pin.workflow !== ".github/workflows/threader-approved-build.yml")) return null;
@@ -89,7 +92,7 @@ export async function verifyGitHubRun(token, pin, {
     const subjects = ["repo:" + pin.repository + ":ref:" + ref,
       "repo:" + owner + "@" + pin.ownerId + "/" + repo + "@" + pin.repositoryId + ":ref:" + ref];
     const expected = {
-      iss: issuer, aud: buildClaim || buildResult || confirm || release
+      iss: issuer, aud: buildClaim || buildResult || confirm || release || enroll
         ? "threader:staging:" + pin.purpose + ":" + pin.jobId + ":" + pin.runId + ":" + pin.sourceRevision
           + (buildResult || confirm ? ":" + pin.candidateHead : "")
           + (confirm ? ":" + pin.verdict + ":" + pin.checkDigest : "")
