@@ -6,6 +6,7 @@ does not authorize a new task or grant file-write permissions.
 from __future__ import annotations
 
 import argparse
+from hashlib import sha256
 import json
 import re
 from pathlib import PurePosixPath, Path
@@ -96,12 +97,90 @@ def evaluate_contract(contract, observed):
             "device_verified": False}
 
 
+ROLE_CODES = ("O", "B", "C")
+JOB_ID = re.compile(r"[0-9a-f]{32}\Z")
+
+
+def role_card(contract, *, role, job_id, attempt, policy_sha, candidate_sha=None):
+    """Project a caller-authenticated contract into the minimum role context.
+
+    This validates shape, not provenance. The caller verifies job approval and
+    the policy checkout, and must enforce permissions outside the model prompt.
+    """
+    contract = validate_contract(contract)
+    if role not in ROLE_CODES:
+        raise ValueError("Unknown supervised role")
+    if not isinstance(job_id, str) or not JOB_ID.fullmatch(job_id):
+        raise ValueError("Invalid job ID")
+    if type(attempt) is not int or not 1 <= attempt <= contract["max_review_rounds"] + 1:
+        raise ValueError("Attempt exceeds the approved budget")
+    if not isinstance(policy_sha, str) or not HEX_SHA.fullmatch(policy_sha):
+        raise ValueError("Missing exact rulebook revision")
+    if role == "C":
+        if (not isinstance(candidate_sha, str) or not HEX_SHA.fullmatch(candidate_sha)
+                or candidate_sha == contract["base_sha"]):
+            raise ValueError("Confirmer needs the exact candidate SHA")
+    elif candidate_sha is not None:
+        raise ValueError("Unexpected candidate revision for this role")
+    encoded = json.dumps(contract, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode("ascii")
+    result = {
+        "schema": 1,
+        "role": role,
+        "job_id": job_id,
+        "attempt": attempt,
+        "issue_number": contract["issue_number"],
+        "policy_sha": policy_sha,
+        "approved_contract_digest": sha256(encoded).hexdigest(),
+        "approved_base_sha": contract["base_sha"],
+        "authorization": "requirements_only",
+    }
+    if role == "O":
+        result["handoff"] = {
+            "next_roles": ["B", "C"],
+            "max_review_rounds": contract["max_review_rounds"],
+            "required_checks": list(contract["required_tests"]),
+            "rule": "Require exact evidence. Ping the next owner or report a blocker. Never widen scope or change the verdict.",
+        }
+    else:
+        result["task_requirements"] = {
+            "required_checks": list(contract["required_tests"]),
+            "acceptance_criteria": list(contract["acceptance_criteria"]),
+        }
+        if role == "B":
+            result["candidate_scope"] = list(contract["allowed_paths"])
+            result["handoff"] = {
+                "next_role": "C",
+                "rule": "Stay in scope; never edit independent checks or approve your own patch. Send the candidate SHA and evidence.",
+            }
+        else:
+            result["candidate_sha"] = candidate_sha
+            result["expected_changed_paths"] = list(contract["allowed_paths"])
+            result["handoff"] = {
+                "next_role": "O",
+                "rule": "Verify the exact candidate independently; never edit it. Missing, skipped, or stale evidence cannot pass.",
+            }
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--contract", type=Path, required=True)
-    parser.add_argument("--evidence", type=Path, required=True)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--evidence", type=Path)
+    mode.add_argument("--role", choices=ROLE_CODES)
+    parser.add_argument("--job-id")
+    parser.add_argument("--attempt", type=int)
+    parser.add_argument("--policy-sha")
+    parser.add_argument("--candidate-sha")
     args = parser.parse_args()
     contract = json.loads(args.contract.read_text(encoding="utf-8"))
+    if args.role:
+        result = role_card(contract, role=args.role, job_id=args.job_id, attempt=args.attempt,
+                           policy_sha=args.policy_sha, candidate_sha=args.candidate_sha)
+        print(json.dumps(result, sort_keys=True, indent=2))
+        return 0
+    if any(x is not None for x in (args.job_id, args.attempt, args.policy_sha, args.candidate_sha)):
+        parser.error("Role fields require --role")
     evidence = json.loads(args.evidence.read_text(encoding="utf-8"))
     result = evaluate_contract(contract, evidence)
     print(json.dumps(result, sort_keys=True, indent=2))

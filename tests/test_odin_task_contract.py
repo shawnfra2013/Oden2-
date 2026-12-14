@@ -91,5 +91,40 @@ class OdinTaskContractTests(unittest.TestCase):
                 self.assertEqual(self.evaluate()["status"], "FAIL")
 
 
+    def test_role_cards_share_a_revision_but_only_include_role_requirements(self):
+        keys = {"job_id": "1" * 32, "attempt": 1, "policy_sha": "c" * 40}
+        o = task.role_card(self.contract, role="O", **keys)
+        b = task.role_card(self.contract, role="B", **keys)
+        c = task.role_card(self.contract, role="C", candidate_sha="b" * 40, **keys)
+        self.assertEqual(o["handoff"]["next_roles"], ["B", "C"])
+        self.assertEqual(o["handoff"]["required_checks"], self.contract["required_tests"])
+        self.assertIsNot(o["handoff"]["required_checks"], self.contract["required_tests"])
+        self.assertNotIn("candidate_scope", o)
+        self.assertNotIn("task_requirements", o)
+        self.assertEqual(b["candidate_scope"], self.contract["allowed_paths"])
+        self.assertNotIn("candidate_sha", b)
+        self.assertNotIn("candidate_scope", c)
+        self.assertEqual(c["candidate_sha"], "b" * 40)
+        self.assertEqual(c["task_requirements"]["required_checks"], self.contract["required_tests"])
+        self.assertEqual({x["authorization"] for x in (o, b, c)}, {"requirements_only"})
+        self.assertEqual(len({x["approved_contract_digest"] for x in (o, b, c)}), 1)
+        b["candidate_scope"].clear()
+        self.assertTrue(self.contract["allowed_paths"])
+
+    def test_role_cards_reject_missing_identity_scope_or_candidate(self):
+        keys = {"job_id": "1" * 32, "attempt": 1, "policy_sha": "c" * 40}
+        cases = [
+            {"role": "admin"},
+            {"role": "B", "attempt": 4},
+            {"role": "O", "job_id": "someone-else"},
+            {"role": "O", "policy_sha": "main"},
+            {"role": "C"},
+            {"role": "C", "candidate_sha": "a" * 40},
+        ]
+        for override in cases:
+            with self.subTest(override=override), self.assertRaises(ValueError):
+                task.role_card(self.contract, **{**keys, **override})
+
+
 if __name__ == "__main__":
     unittest.main()
