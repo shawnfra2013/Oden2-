@@ -21,4 +21,4 @@ jobs:
         with:
           node-version: '24'
       - name: Verify signed workflow enrollment and job-route regressions
-        run: node --test cloud/threader-native-identity/github-oidc.test.mjs cloud/job-pilot/job.test.mjs cloud/job-pilot/staging-handoff.test.mjs cloud/job-pilot/staging-promotion.test.mjs cloud/job-pilot/cloudflare-staging-adapter.test.mjs cloud/job-pilot/staging-runtime-proof.test.mjs cloud/threader-native-identity/service-access.test.mjs
+        run: node --test cloud/threader-native-identity/github-oidc.test.mjs cloud/job-pilot/job.test.mjs cloud/job-pilot/staging-handoff.test.mjs cloud/job-pilot/staging-promotion.test.mjs cloud/job-pilot/cloudflare-staging-adapter.test.mjs cloud/job-pilot/staging-runtime-proof.test.mjs cloud/threader-native-identity/service-access.test.mjs cloud/threader-native-identity/google-identity-link.test.mjs
