@@ -65,22 +65,35 @@ function githubClient(secret, fetcher) {
     if (!res.ok) throw Error("mailbox_request_failed");
     const data = await boundedBytes(res.body);
     if (!data?.length) throw Error("incomplete_mailbox_read");
-    if (path.startsWith(COMMENT_PATH + "?") && /rel="next"/.test(res.headers.get("Link") ?? "")) {
-      throw Error("incomplete_mailbox_history");
-    }
-    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(data));
+    const parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(data));
+    return path.startsWith(COMMENT_PATH + "?")
+      ? { rows: parsed, hasNext: /rel="next"/.test(res.headers.get("Link") ?? "") } : parsed;
   };
 }
 const trustedBot = row => row?.user?.login === "github-actions[bot]" && row.user.type === "Bot";
 
+async function findEnrollment(github, marker, occurred) {
+  // A valid receipt is at most 15 minutes old. Enrollment may precede it.
+  // Read small pages within a bounded window; never fetch the entire mailbox.
+  const since = encodeURIComponent(new Date(occurred - 1800000).toISOString());
+  for (let page = 1; page <= 6; page++) {
+    const { rows, hasNext } = await github(COMMENT_PATH + "?per_page=10&page=" + page + "&since=" + since);
+    if (!Array.isArray(rows)) throw Error("incomplete_mailbox_history");
+    if (rows.some(row => trustedBot(row) && row.body === marker)) return true;
+    if (!hasNext) return false;
+  }
+  throw Error("incomplete_mailbox_history");
+}
+
 async function publishOnce(storage, github, marker) {
-  // Read before writing. If the prior write is uncertain, never try it again.
+  // The per-receipt durable reservation fences every write. Reconcile only by
+  // the confirmed comment ID; an uncertain prior write is never repeated.
   const existing = await storage.get(WRITE);
-  if (existing && existing.body !== marker) return false;
-  const rows = await github(COMMENT_PATH + "?per_page=100");
-  if (!Array.isArray(rows)) return false;
-  if (rows.some(row => row.body === marker && trustedOwnPost(row, existing))) return true;
-  if (existing) return false;
+  if (existing) {
+    if (existing.body !== marker || existing.state !== "confirmed" || !valid(existing.commentId)) return false;
+    const row = await github("/issues/comments/" + existing.commentId);
+    return row?.body === marker && trustedOwnPost(row, existing);
+  }
   await storage.put(WRITE, { body: marker, state: "reserved" });
   const post = await github(COMMENT_PATH, { body: marker });
   if (post.body !== marker || !valid(post.id) || !valid(post.user?.id)) return false;
@@ -166,16 +179,20 @@ export async function recordPreflightMailboxComment(storage, env, commentId, clo
       return { status: "REJECTED", reason: "relay_identity_required" };
     }
     const prior = await storage.get(ACK);
-    if (prior?.receiptId === commentId) return { status: "RECORDED", reason: "prior_ack_no_repeat", receiptId: commentId };
-    const [p, evidence, rows] = await Promise.all([github("/pulls/18"), github("/actions/runs/" + run),
-      github(COMMENT_PATH + "?per_page=100")]);
+    if (prior?.receiptId === commentId) {
+      const marker = prior.key + ":" + prior.revision + ":" + prior.run + ":1:" + prior.disposition;
+      if ((await storage.get(WRITE))?.state === "confirmed" && await publishOnce(storage, github, marker))
+        return { status: "RECORDED", reason: "prior_ack_no_repeat", receiptId: commentId };
+      return { status: "UNVERIFIED", reason: "prior_ack_delivery_unverified", receiptId: commentId };
+    }
+    const [p, evidence] = await Promise.all([github("/pulls/18"), github("/actions/runs/" + run)]);
     const current = clock(), occurred = Date.parse(comment.created_at);
     if (!Number.isFinite(occurred) || occurred > current + 30000 || current - occurred > 900000 ||
         p.number !== PR || p.state !== "open" || p.user?.id !== OWNER_ID
         || p.base?.ref !== "main" || p.base?.repo?.id !== REPO_ID || p.head?.repo?.id !== REPO_ID
         || p.head?.ref !== BRANCH || p.head.sha !== revision) return { status: "REJECTED", reason: "review_scope_not_current" };
     const enrollment = "threader-tracked-ci-armed:v1:" + job + ":18:" + revision + ":" + flow + ":" + run + ":1:registered";
-    if (!Array.isArray(rows) || !rows.some(r => trustedBot(r) && r.body === enrollment))
+    if (!await findEnrollment(github, enrollment, occurred))
       return { status: "REJECTED", reason: "matching_enrollment_missing" };
     const identity = { job, pr: PR, revision, workflow, run: runId, attempt: 1 };
     const watch = { receiptId: commentId, run: runId, revision, attempt: 1, deadline: current + 30000 };
@@ -184,7 +201,7 @@ export async function recordPreflightMailboxComment(storage, env, commentId, clo
       await storage.put(WATCH, watch);
       await storage.setAlarm(watch.deadline);
     }
-    return acknowledgePreflightReceipt(commentId, {
+    const result = await acknowledgePreflightReceipt(commentId, {
       async readPrivateMailboxComment() {
         return { id: comment.id, repositoryId: REPO_ID, mailbox: MAILBOX, sender: comment.user.login,
           senderVerified: true, edited: false, body: comment.body };
@@ -210,6 +227,7 @@ export async function recordPreflightMailboxComment(storage, env, commentId, clo
         return publishOnce(storage, github, marker);
       },
     });
+    return result.reason === "orchestrator_ack_not_queued" ? { ...result, status: "UNVERIFIED" } : result;
   } catch { return { status: "UNVERIFIED", reason: "private_receiver_unavailable" }; }
 }
 
