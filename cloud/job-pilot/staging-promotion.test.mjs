@@ -3,10 +3,11 @@ import assert from "node:assert/strict";
 import { promoteStaging, promoteStagingAndQueueNotice, STAGING_WORKER } from "./staging-promotion.mjs";
 const previousVersion = "55555555-5555-5555-5555-555555555555", version = "66666666-6666-6666-6666-666666666666";
 const plan = { environment: "staging", worker: STAGING_WORKER, commit: "a".repeat(40),
-  approvalId: "staging-approval", previousVersion, version };
+  approvalId: "staging-approval", build: "cccccccc-cccc-cccc-cccc-cccccccccccc", previousVersion, version };
 
 function fixture({ busy = false, active = previousVersion, proof = true, uncertain = false,
-  takesEffect = true, matchingArtifact = true, checks = "passed" } = {}) {
+  takesEffect = true, matchingArtifact = true, checks = "passed",
+  acknowledgments = ["orchestrator", "observer"], checkpointStatus = "PASS" } = {}) {
   let calls = 0, leased = false, reserved = false;
   return { calls: () => calls,
     async withStagingLease(worker, fn) {
@@ -19,8 +20,13 @@ function fixture({ busy = false, active = previousVersion, proof = true, uncerta
       assert.ok(leased);
       return { ...plan, approved: true, requiredChecks: checks, busy };
     },
-    async readVersion(worker, id) {
-      return { worker, version: id, commit: matchingArtifact ? plan.commit : "b".repeat(40), verified: true };
+    async readNativeUploadCheckpoint(request) {
+      assert.ok(leased);
+      assert.equal(request.build, plan.build);
+      return { status: checkpointStatus, acknowledged: acknowledgments,
+        upload: { worker: STAGING_WORKER, version: plan.version, build: plan.build,
+          commit: matchingArtifact ? plan.commit : "b".repeat(40),
+          status: "PASS", reason: "exact_upload_verified_not_activated" } };
     },
     async readActive() { return active; },
     async reservePromotion(id, requested) {
@@ -100,4 +106,19 @@ test("diagnostic failure reports the exact step without raw exception contents",
   assert.equal(result.last_verified, "exact_active_version");
   assert.equal(result.notice, "queue_unconfirmed");
   assert.ok(!JSON.stringify(result).includes("credentials"));
+});
+
+test("never reserves or deploys before both verified upload acknowledgments", async () => {
+  for (const status of ["WAITING", "FAIL", "PASS"]) {
+    const f = fixture({ acknowledgments: ["orchestrator"], checkpointStatus: status });
+    f.reservePromotion = () => assert.fail("must not reserve a deployment");
+    const r = await promoteStaging(plan, f);
+    assert.equal(r.status, status === "WAITING" ? "WAITING" : "BLOCKED");
+    assert.equal(r.reason, "required_upload_acknowledgments_not_verified");
+    assert.equal(f.calls(), 0);
+  }
+  const f = fixture();
+  delete f.readNativeUploadCheckpoint;
+  assert.equal((await promoteStaging(plan, f)).reason, "upload_acknowledgment_route_unavailable");
+  assert.equal(f.calls(), 0);
 });

@@ -2,11 +2,19 @@ name: Verify Job Pilot staging build
 on:
   push:
     branches: [staging/job-pilot-cloudflare]
+  pull_request:
+    branches: [staging/job-pilot-cloudflare]
+    paths:
+      - "cloud/job-pilot/**"
+      - "cloud/threader-native-identity/**"
+      - ".github/workflows/thread-job-pilot-build-check.yml"
 permissions:
   contents: read
 jobs:
   dry-run:
-    if: github.repository_id == '1414399089'
+    if: >-
+      github.repository_id == '1414399089' &&
+      (github.event_name == 'push' || github.event.pull_request.head.repo.id == github.event.repository.id)
     runs-on: ubuntu-latest
     timeout-minutes: 8
     env:

@@ -7,6 +7,7 @@ const VERSION = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 export async function promoteStaging(plan, adapter) {
   if (plan?.environment !== "staging" || plan.worker !== STAGING_WORKER
       || !SHA.test(plan.commit ?? "") || !VERSION.test(plan.version ?? "")
+      || !VERSION.test(plan.build ?? "")
       || !VERSION.test(plan.previousVersion ?? "")) {
     return { status: "BLOCKED", reason: "wrong_or_missing_staging_target" };
   }
@@ -14,6 +15,7 @@ export async function promoteStaging(plan, adapter) {
   let request = "not_attempted", activeVersion = null;
   const result = (status, reason) => ({
     status, reason, worker: STAGING_WORKER, commit: plan.commit, version: plan.version,
+    build: plan.build,
     active_version: activeVersion, last_verified: lastVerified, step, request,
     next_owner: "orchestrator",
     next_action: status === "PASS" ? "prepare_staging_job" : "reconcile_staging_evidence",
@@ -25,16 +27,28 @@ export async function promoteStaging(plan, adapter) {
       const check = await adapter.readApprovedEvidence(plan.approvalId);
       if (check?.approved !== true || check.environment !== "staging"
           || check.worker !== STAGING_WORKER || check.commit !== plan.commit
+          || check.build !== plan.build
           || check.version !== plan.version || check.previousVersion !== plan.previousVersion
           || check.requiredChecks !== "passed" || check.busy !== false) {
         return result("BLOCKED", "approval_checks_or_idle_not_confirmed");
       }
       lastVerified = step;
-      step = "staged_artifact";
-      const artifact = await adapter.readVersion(STAGING_WORKER, plan.version);
-      if (artifact?.worker !== STAGING_WORKER || artifact.version !== plan.version
-          || artifact.commit !== plan.commit || artifact.verified !== true) {
+      step = "verified_upload_acknowledgments";
+      if (typeof adapter.readNativeUploadCheckpoint !== "function") {
+        return result("BLOCKED", "upload_acknowledgment_route_unavailable");
+      }
+      const checkpoint = await adapter.readNativeUploadCheckpoint(plan);
+      const upload = checkpoint?.upload;
+      if (!upload || upload.worker !== STAGING_WORKER || upload.build !== plan.build
+          || upload.commit !== plan.commit || (upload.version !== null && upload.version !== plan.version)) {
         return result("BLOCKED", "staging_artifact_does_not_match");
+      }
+      if (checkpoint.status !== "PASS" || upload.status !== "PASS" || upload.version !== plan.version
+          || upload.reason !== "exact_upload_verified_not_activated"
+          || !Array.isArray(checkpoint.acknowledged)
+          || !checkpoint.acknowledged.includes("orchestrator") || !checkpoint.acknowledged.includes("observer")) {
+        return result(checkpoint.status === "WAITING" ? "WAITING" : "BLOCKED",
+          "required_upload_acknowledgments_not_verified");
       }
       lastVerified = step;
       step = "previous_active_version";
