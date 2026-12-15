@@ -120,6 +120,21 @@
             <button class="text-link" type="button" id="vaultUseToken">Use access token instead</button>
             <button class="text-link" type="button" id="vaultForget">Forget saved access on this device</button>
           </div>
+
+          <section id="cloudBuildCredential" class="vault-save-form" aria-label="Toker">
+            <strong>Toker</strong>
+            <p class="fine-print">Send a token directly to its handler, not to chat.</p>
+            <label for="tokenDestination">Send to</label>
+            <select id="tokenDestination" disabled><option>Cloudflare build reader</option></select>
+            <form id="cloudBuildCredentialForm" class="vault-save-form" method="post" action="/api/credential-intake">
+              <label for="cloudBuildToken">Token</label>
+              <div class="connect-row">
+                <input id="cloudBuildToken" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" minlength="20" maxlength="512" required disabled>
+                <button type="submit" disabled>Send securely</button>
+              </div>
+              <p id="cloudBuildCredentialStatus" class="fine-print" role="status">Unlock private controls and connect the handler to use Toker.</p>
+            </form>
+          </section>
           <div class="connect-state" id="accessState" role="status">Checking remembered browser access…</div>
           <button class="text-link" id="disconnectButton" type="button" disabled>Lock private session</button>
         </div>
@@ -210,6 +225,7 @@
     </nav>
   </div>
 
+  <script src="/credential-intake.js?v=1" defer></script>
   <script src="/vault.js?v=d2bc6bdb1220a95a" defer></script>
   <script src="/chat-route.js?v=eebc3c3ebd32a2ea" defer></script>
   <script src="/app.js?v=b3bc58f74c1d3c98" defer></script>

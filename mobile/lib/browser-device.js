@@ -23,4 +23,4 @@ function enroll(req,res) {
   cookie(res,secret,31536000);
   return fingerprint(secret);
 }
-module.exports = {approved,enroll,forget:res=>cookie(res,"",0)};
+module.exports = {approved,enroll,secretFrom,fingerprint,forget:res=>cookie(res,"",0)};

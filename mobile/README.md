@@ -37,3 +37,13 @@ Phone refresh reads dashboard and GitHub data. Open the private workflow to
 request a new device receipt. The legacy message composer, service restart
 buttons and wake endpoint are retired. A mobile host is optional for Thread
 local chat, private GitHub checks, and normal updates.
+
+## Toker: private credential intake
+
+Toker stays visible in private controls. The masked input is disabled until the HTTPS origin is configured, the browser is already approved, and it also matches the explicitly designated owner browser. This is separate from the device access-token field and never calls a model or uses browser storage.
+
+The first destination is Cloudflare Build Reader. The server verifies the token against one configured Thread staging build and exact version, then saves it encrypted with AES-256-GCM in a dedicated TLS Redis store for one hour. A second token cannot replace an existing record. Verification does not enumerate the token's permissions; the owner must choose only Workers CI Read. Ordinary chat, generic bearer sessions and cross-origin requests cannot store a token.
+
+Disabled by default. Backend bindings are `THREAD_CREDENTIAL_INTAKE`, `THREAD_OWNER_BROWSER_ID`, `THREAD_CREDENTIAL_REDIS_URL`, `THREAD_CREDENTIAL_WRAP_KEY`, `THREAD_CLOUDFLARE_ACCOUNT_ID`, and the three exact `THREAD_CREDENTIAL_PROBE_*` identifiers. Use an independent 256-bit wrapping key and a separate secure vault Redis endpoint. Never put any of these secret values into Git. Do not configure request-body collection on this route.
+
+The separate service-only proof endpoint verifies the same exact build and returns a receipt, never the token, using a dedicated `THREAD_CREDENTIAL_VERIFIER_TOKEN`. A successful save receipt is not a promotion approval or an Orchestrator acknowledgment. Before live use, verify the private handler configuration, consumer authentication and receipt acknowledgment, and verify usability on the iPhone with dummy data. No runtime deployment is implied by this source change.

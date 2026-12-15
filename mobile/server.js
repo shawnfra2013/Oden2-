@@ -8,13 +8,13 @@ const assets = new Map([
   ["/", ["index.html", "text/html; charset=utf-8"]],
   ...["styles.css", "icon.svg", "manifest.webmanifest", "app.js", "app-update.js",
     "chat-route.js", "encrypted-chat.js", "local-tools.js", "ui-settings.js",
-    "ui-settings.json", "vault.js"].map(name => ["/" + name, [name, {
+    "ui-settings.json", "vault.js", "credential-intake.js"].map(name => ["/" + name, [name, {
       css:"text/css", svg:"image/svg+xml", webmanifest:"application/manifest+json",
       js:"text/javascript", json:"application/json"
     }[name.split(".").pop()]]])
 ]);
 const routes = new Map(["browser-device", "capabilities", "chat", "command",
-  "encrypted-chat", "session", "status"].map(name => ["/api/" + name, require("./api/" + name)]));
+  "encrypted-chat", "session", "status", "credential-intake", "credential-build-proof"].map(name => ["/api/" + name, require("./api/" + name)]));
 
 function json(res, status, value) {
   res.writeHead(status, {"Content-Type":"application/json; charset=utf-8", "Cache-Control":"no-store"});
