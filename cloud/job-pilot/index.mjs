@@ -66,6 +66,10 @@ export class ThreadJob extends DurableObject {
     ));
   }
 
+  recordPreflightMailboxOidc(id, relayRun, token) {
+    return this.state.blockConcurrencyWhile(() => recordPreflightMailboxComment(this.storage, this.settings, id, Date.now, fetch, { relayRun, token }));
+  }
+
   recordPreflightMailboxComment(id) {
     return this.state.blockConcurrencyWhile(() => recordPreflightMailboxComment(this.storage, this.settings, id));
   }
