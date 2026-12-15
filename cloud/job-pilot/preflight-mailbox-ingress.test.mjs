@@ -166,3 +166,27 @@ test("an unconfirmed acknowledgment write does not pass and is never sent twice"
   assert.equal((await call()).status, "UNVERIFIED");
   assert.equal(attempts, 1);
 });
+
+test("legacy runtime can read the receipt but an upstream redirect is never followed", async () => {
+  for (const redirected of [false, true]) {
+    const f = fixture(), requests = [], warnings = [];
+    // Capture only this serial fixture's diagnostics.
+    const warn = console.warn; console.warn = (...args) => warnings.push(args);
+    try {
+      const fetcher = (url, opts) => {
+        requests.push(url);
+        if (opts.redirect !== "manual") throw new TypeError("Unsupported redirect mode");
+        return redirected ? new Response(null, { status: 302, headers: { Location: "https://unused.test/" } })
+          : f.fetcher(url, opts);
+      };
+      const result = await recordPreflightMailboxComment(f.storage, f.env, 17, () => now, fetcher);
+      assert.equal(result.status, redirected ? "UNVERIFIED" : "RECORDED");
+      if (redirected) {
+        assert.deepEqual(requests, [issue.replace("/issues/2", "/issues/comments/17")]);
+        assert.equal(f.posts.length, 0);
+        assert.deepEqual(warnings, [["thread_preflight_mailbox",
+          { stage: "comment_read", category: "mailbox_redirect_rejected", status: 302 }]]);
+      }
+    } finally { console.warn = warn; }
+  }
+});

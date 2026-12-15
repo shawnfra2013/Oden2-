@@ -53,19 +53,38 @@ const WATCH = "preflight-ack-watch";
 const ACK = "preflight-ack-record";
 
 function githubClient(secret, fetcher) {
-  if (typeof secret !== "string" || !/^[A-Za-z0-9_.-]{24,512}$/.test(secret)) throw Error("mailbox_access_unavailable");
+  function failure(stage, category, status) {
+    // Staging diagnostics only: no URLs, response data, IDs, or credentials.
+    console.warn("thread_preflight_mailbox", { stage, category, ...(status === undefined ? {} : { status }) });
+    return Error(category);
+  }
+  if (typeof secret !== "string" || !/^[A-Za-z0-9_.-]{24,512}$/.test(secret))
+    throw failure("configuration", "mailbox_access_unavailable");
   return async (path, value) => {
-    const res = await fetcher(ORIGIN + path, {
-      method: value === undefined ? "GET" : "POST", redirect: "error",
-      signal: AbortSignal.timeout(4000),
-      headers: { "Authorization": "Bearer " + secret, "Accept": "application/vnd.github+json", "Content-Type": "application/json",
-        "User-Agent": "Thread-Staging-Bridge" },
-      ...(value === undefined ? {} : { body: JSON.stringify(value) }),
-    });
-    if (!res.ok) throw Error("mailbox_request_failed");
-    const data = await boundedBytes(res.body);
-    if (!data?.length) throw Error("incomplete_mailbox_read");
-    const parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(data));
+    const stage = value !== undefined ? "ack_write" : path.startsWith(COMMENT_PATH + "?") ? "enrollment_lookup"
+      : path.startsWith("/issues/comments/") ? "comment_read"
+      : path.startsWith("/pulls/") ? "review_read" : "workflow_run_read";
+    let res;
+    try {
+      // Older Worker runtimes reject redirect:"error" before making a request.
+      // Manual mode plus the non-2xx check fails closed without forwarding credentials.
+      res = await fetcher(ORIGIN + path, {
+        method: value === undefined ? "GET" : "POST", redirect: "manual",
+        signal: AbortSignal.timeout(4000),
+        headers: { "Authorization": "Bearer " + secret, "Accept": "application/vnd.github+json", "Content-Type": "application/json",
+          "User-Agent": "Thread-Staging-Bridge" },
+        ...(value === undefined ? {} : { body: JSON.stringify(value) }),
+      });
+    } catch (error) {
+      throw failure(stage, error?.name === "TimeoutError" || error?.name === "AbortError" ? "mailbox_timeout" : "mailbox_transport_failed");
+    }
+    if (!res.ok) throw failure(stage, res.status >= 300 && res.status < 400 ? "mailbox_redirect_rejected" : "mailbox_http_error", res.status);
+    let parsed;
+    try {
+      const data = await boundedBytes(res.body);
+      if (data?.length) parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(data));
+    } catch { throw failure(stage, "mailbox_response_invalid"); }
+    if (parsed === undefined) throw failure(stage, "mailbox_response_empty_or_over_limit");
     return path.startsWith(COMMENT_PATH + "?")
       ? { rows: parsed, hasNext: /rel="next"/.test(res.headers.get("Link") ?? "") } : parsed;
   };
