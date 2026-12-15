@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createHmac } from "node:crypto";
+import { createHmac, generateKeyPairSync, sign } from "node:crypto";
 import { handlePreflightMailbox, inspectPreflightMailboxAlarm, recordPreflightMailboxComment } from "./preflight-mailbox-ingress.mjs";
 
 const ref = "a".repeat(40), job = "b".repeat(32), repo = { id: 1464749309 }, flow = 123, run = 456;
@@ -77,4 +77,55 @@ test("a mismatched authoritative run cannot ack; watchdog stores a separate fail
   }
   assert.equal(f.posts.length, 1);
   assert.match(f.posts[0].body, /^threader-preflight-ack-missed:v1:17:/);
+});
+
+test("GitHub identity binds the relay workflow and exact receipt, once, without a shared key", async () => {
+  const f = fixture(), rr = 718, relaySha = "c".repeat(40);
+  f.env.THREAD_STAGING_PREFLIGHT_OIDC = "1";
+  delete f.env.THREAD_STAGING_RECEIPT_WEBHOOK_SECRET;
+  const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const key = { ...publicKey.export({ format: "jwk" }), kid: "gh-oidc-test", alg: "RS256", use: "sig" };
+  const relay = { id: rr, workflow_id: 454159988, path: ".github/workflows/threader-tracked-ci-completion.yml",
+    head_branch: "main", event: "workflow_run", run_attempt: 1, status: "in_progress",
+    repository: repo, head_repository: repo, actor: { id: 78291932 }, head_sha: relaySha };
+  const repository = "shawnfra2013/Thread-Private-Bridge", seconds = Math.floor(now / 1000);
+  const claims = { iss: "https://token.actions.githubusercontent.com", sub: "repo:" + repository + ":environment:thread-staging",
+    aud: "threader:staging:preflight-receipt-ack:17:456:718:" + ref, repository, repository_id: "1464749309",
+    repository_owner_id: "78291932", repository_visibility: "private", actor_id: "78291932",
+    ref: "refs/heads/main", ref_type: "branch", event_name: "workflow_run", run_attempt: "1", run_id: String(rr),
+    sha: relaySha, workflow_sha: relaySha, workflow_ref: repository + "/" + relay.path + "@refs/heads/main",
+    runner_environment: "github-hosted", environment: "thread-staging",
+    iat: seconds - 5, nbf: seconds - 5, exp: seconds + 120, jti: "thread-test-jti-012345678" };
+  const enc = value => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const token = (overrides = {}) => {
+    const body = enc({ alg: "RS256", typ: "JWT", kid: key.kid }) + "." + enc({ ...claims, ...overrides });
+    return body + "." + sign("RSA-SHA256", Buffer.from(body), privateKey).toString("base64url");
+  };
+  const fetcher = (url, opts) => {
+    if (url === "https://token.actions.githubusercontent.com/.well-known/jwks")
+      return Response.json({ keys: [key] });
+    if (url.endsWith("/actions/runs/718")) return Response.json(relay);
+    return f.fetcher(url, opts);
+  };
+  f.env.THREAD_JOBS = { getByName(key) {
+    assert.equal(key, "preflight-ack:17");
+    return { recordPreflightMailboxOidc(id, relayRun, bearer) {
+      return recordPreflightMailboxComment(f.storage, f.env, id, () => now, fetcher, { relayRun, token: bearer });
+    }};
+  }};
+  const send = (jwt, payload = { receiptId: 17, relayRun: rr }) => handlePreflightMailbox(
+    new Request("https://worker.test/staging/preflight-mailbox", { method: "POST", body: JSON.stringify(payload),
+      headers: { authorization: "Bearer " + jwt, "content-type": "application/json" } }), f.env);
+  for (const wrong of [
+    { workflow_ref: repository + "/.github/workflows/untrusted.yml@refs/heads/main" },
+    { aud: claims.aud.replace(":17:", ":19:") }, { ref: "refs/heads/other" },
+    { workflow_sha: "e".repeat(40) }, { run_attempt: "2" }, { environment: "other" },
+    { exp: seconds - 1 }, { actor_id: "2" }, { repository_id: "99" },
+  ]) assert.equal((await send(token(wrong))).status, 401);
+  assert.equal((await handlePreflightMailbox(event(), f.env)).status, 401);
+  assert.equal(f.posts.length, 0);
+  assert.equal((await (await send(token())).json()).reason, "orchestrator_ack_queued");
+  assert.equal((await send(token({ jti: "another-valid-token-id" }))).status, 401);
+  assert.equal(f.posts.length, 1);
+  assert.equal((await inspectPreflightMailboxAlarm(f.storage, f.env, () => now + 30000, f.fetcher)).status, "ACKNOWLEDGED");
 });

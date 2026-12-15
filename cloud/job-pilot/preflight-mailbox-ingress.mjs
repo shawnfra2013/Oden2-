@@ -1,8 +1,11 @@
+import { verifyGitHubRun } from "../threader-native-identity/github-oidc.mjs";
 import { acknowledgePreflightReceipt } from "./preflight-orchestrator-ack.mjs";
 import { inspectPreflightAcknowledgmentWatch } from "./coding-watchdog.mjs";
 
 const REPO_ID = 1464749309, OWNER_ID = 78291932, MAILBOX = 2, PR = 18;
 const BRANCH = "thread/staging-owner-orchestration";
+const RELAY_PATH = ".github/workflows/threader-tracked-ci-completion.yml";
+const RELAY_FLOW = 454159988;
 const ORIGIN = "https://api.github.com/repos/shawnfra2013/Thread-Private-Bridge";
 const COMMENT_PATH = "/issues/2/comments";
 const MAX = 131072;
@@ -89,6 +92,24 @@ const trustedOwnPost = (row, ref) => ref?.state === "confirmed" && row.id === re
 export async function handlePreflightMailbox(req, env) {
   if (env.THREAD_STAGING_PREFLIGHT_ACK !== "1" || new URL(req.url).search) return json(404, { status: "BLOCKED" });
   if (req.method !== "POST") return json(405, { status: "BLOCKED" });
+  const authorization = req.headers.get("authorization");
+  if (authorization !== null) {
+    if (env.THREAD_STAGING_PREFLIGHT_OIDC !== "1") return json(401, { status: "REJECTED" });
+    const token = /^Bearer ([A-Za-z0-9_.-]{1,12288})$/.exec(authorization)?.[1];
+    if (!token || req.headers.get("content-type") !== "application/json") return json(401, { status: "REJECTED" });
+    try {
+      const bytes = await boundedBytes(req.body);
+      if (!bytes || bytes.length > 128) return json(401, { status: "REJECTED" });
+      const payload = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+      if (!payload || Object.keys(payload).sort().join(",") !== "receiptId,relayRun"
+          || !valid(payload.receiptId) || !valid(payload.relayRun)) return json(401, { status: "REJECTED" });
+      if (typeof env.THREAD_JOBS?.getByName !== "function") return json(503, { status: "UNVERIFIED" });
+      const channel = env.THREAD_JOBS.getByName("preflight-ack:" + payload.receiptId);
+      const result = await channel.recordPreflightMailboxOidc(payload.receiptId, payload.relayRun, token);
+      return json(result.status === "UNVERIFIED" ? 503 : result.status === "REJECTED" ? 401 : 200, result);
+    } catch { return json(503, { status: "UNVERIFIED" }); }
+  }
+  if (env.THREAD_STAGING_PREFLIGHT_OIDC === "1") return json(401, { status: "REJECTED" });
   if (req.headers.get("x-github-event") !== "issue_comment") return json(202, { status: "IGNORED" });
   let event;
   try { event = await signedBody(req, env.THREAD_STAGING_RECEIPT_WEBHOOK_SECRET); } catch { /* no raw evidence in logs */ }
@@ -105,7 +126,7 @@ export async function handlePreflightMailbox(req, env) {
   } catch { return json(503, { status: "UNVERIFIED" }); }
 }
 
-export async function recordPreflightMailboxComment(storage, env, commentId, clock = Date.now, fetcher = fetch) {
+export async function recordPreflightMailboxComment(storage, env, commentId, clock = Date.now, fetcher = fetch, oidc = null) {
   try {
     const github = githubClient(env.THREAD_NOTICE_GITHUB_TOKEN, fetcher);
     const comment = await github("/issues/comments/" + commentId);
@@ -115,6 +136,35 @@ export async function recordPreflightMailboxComment(storage, env, commentId, clo
       return { status: "REJECTED", reason: "mailbox_receipt_not_trusted" };
     const [, job, revision, flow, run, outcome] = m;
     const runId = Number(run), workflow = Number(flow);
+    if (oidc !== null) {
+      if (env.THREAD_STAGING_PREFLIGHT_OIDC !== "1" || !valid(oidc.relayRun))
+        return { status: "REJECTED", reason: "relay_identity_not_authorized" };
+      const relay = await github("/actions/runs/" + oidc.relayRun);
+      if (relay?.id !== oidc.relayRun || relay.workflow_id !== RELAY_FLOW
+          || relay.path !== RELAY_PATH || relay.head_branch !== "main"
+          || relay.event !== "workflow_run" || relay.run_attempt !== 1 || relay.status !== "in_progress"
+          || relay.repository?.id !== REPO_ID || relay.head_repository?.id !== REPO_ID
+          || relay.actor?.id !== OWNER_ID)
+        return { status: "REJECTED", reason: "relay_identity_not_authorized" };
+      const authorization = await verifyGitHubRun(oidc.token, {
+        purpose: "preflight-receipt-ack", repository: "shawnfra2013/Thread-Private-Bridge",
+        repositoryId: String(REPO_ID), ownerId: String(OWNER_ID), actorId: String(OWNER_ID),
+        runId: String(relay.id), workflow: RELAY_PATH, workflowSha: relay.head_sha, sourceRevision: revision,
+        receiptId: String(commentId), receiptRunId: run,
+      }, {
+        now: Math.floor(clock() / 1000), fetchKeys: fetcher,
+        claimOnce: async (key, jti, expires) => {
+          // The calling Durable Object serializes this claim with receipt acceptance.
+          if (await storage.get(key)) return false;
+          await storage.put(key, { jti, expires });
+          const saved = await storage.get(key);
+          return saved?.jti === jti && saved.expires === expires;
+        },
+      });
+      if (!authorization) return { status: "REJECTED", reason: "relay_identity_not_authorized" };
+    } else if (env.THREAD_STAGING_PREFLIGHT_OIDC === "1") {
+      return { status: "REJECTED", reason: "relay_identity_required" };
+    }
     const prior = await storage.get(ACK);
     if (prior?.receiptId === commentId) return { status: "RECORDED", reason: "prior_ack_no_repeat", receiptId: commentId };
     const [p, evidence, rows] = await Promise.all([github("/pulls/18"), github("/actions/runs/" + run),
