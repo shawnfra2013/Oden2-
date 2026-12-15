@@ -56,3 +56,23 @@ export function inspectCodingWatch(storage, now = Date.now(), acknowledged = nul
   write(storage, id, read);
   return read;
 }
+
+// Called by the existing one-shot watchdog for a persisted preflight-completion
+// checkpoint. The observer's wake is not Thread's acknowledgment.
+export function inspectPreflightAcknowledgmentWatch(watch, acknowledgment, now = Date.now()) {
+  if (!watch || ![watch.receiptId, watch.run, watch.deadline, now].every(Number.isSafeInteger)
+      || watch.receiptId < 1 || watch.run < 1 || watch.deadline < 1
+      || !/^[a-f0-9]{40}$/.test(watch.revision ?? "") || watch.attempt !== 1) return null;
+  const matched = acknowledgment?.role === "orchestrator"
+    && acknowledgment.receiptId === watch.receiptId && acknowledgment.run === watch.run
+    && acknowledgment.revision === watch.revision && acknowledgment.attempt === watch.attempt
+    && ["preflight_recorded", "blocked_preflight_recorded"].includes(acknowledgment.disposition)
+    && Number.isSafeInteger(acknowledgment.savedAt) && acknowledgment.savedAt > 0
+    && acknowledgment.savedAt <= now && acknowledgment.savedAt <= watch.deadline;
+  if (matched) return { status: "ACKNOWLEDGED", disposition: acknowledgment.disposition };
+  if (now < watch.deadline) return { status: "WAITING", deadline: watch.deadline };
+  return { status: "BLOCKED", key: "threader-preflight-ack-missed:v1:" + watch.receiptId,
+    reason: "thread_preflight_acknowledgment_missing", receiptId: watch.receiptId,
+    run: watch.run, revision: watch.revision, attempt: watch.attempt,
+    last_verified: "preflight_completion_recorded", waiting_on: "orchestrator" };
+}

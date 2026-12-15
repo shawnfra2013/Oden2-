@@ -6,6 +6,7 @@ import { armCodingWatch, initCodingWatch, inspectCodingWatch } from "./coding-wa
 import { handle } from "./route.mjs";
 import { runStagingRegression, stagingRegressionPath } from "./staging-regression.mjs";
 import { reportStatus, runReportAlarm, startReport } from "./report.mjs";
+import { handlePreflightMailbox, inspectPreflightMailboxAlarm, preflightMailboxPath, recordPreflightMailboxComment } from "./preflight-mailbox-ingress.mjs";
 import { initSnapshots, snapshotAction } from "./snapshot.mjs";
 
 export class ThreadJob extends DurableObject {
@@ -65,6 +66,10 @@ export class ThreadJob extends DurableObject {
     ));
   }
 
+  recordPreflightMailboxComment(id) {
+    return this.state.blockConcurrencyWhile(() => recordPreflightMailboxComment(this.storage, this.settings, id));
+  }
+
   snapshot(action, id, value) {
     return snapshotAction(this.storage, action, id, value);
   }
@@ -79,6 +84,8 @@ export class ThreadJob extends DurableObject {
 
   alarm() {
     return this.state.blockConcurrencyWhile(async () => {
+      const preflight = await inspectPreflightMailboxAlarm(this.storage, this.settings);
+      if (preflight) return preflight;
       const staged = consumeConfirmerVerdict(this.storage);
       const watch = inspectCodingWatch(this.storage, Date.now(), staged);
       if (watch?.phase === "armed") await this.storage.setAlarm(watch.deadline);
@@ -94,6 +101,7 @@ export class ThreadJob extends DurableObject {
 
 export default {
   fetch(req, env) {
+    if (new URL(req.url).pathname === preflightMailboxPath) return handlePreflightMailbox(req, env);
     if (new URL(req.url).pathname === stagingRegressionPath) return runStagingRegression(req, env);
     return handle(req, env);
   },
