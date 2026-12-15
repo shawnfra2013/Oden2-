@@ -37,3 +37,11 @@ The separate [private mailbox](ODIN_GITHUB_BRIDGE.md) remains the approved async
 For a reviewed source change: local tests → scoped PR → GitHub CI → review → merge → exact-main-SHA release gate → operator-approved install on Odin 2 → new matching private device receipt → phone acceptance test as applicable. An offline local commit stays local until network access returns.
 
 **No automatic cloud workspace starts, free-tier assumptions, paid inference, host changes, Tailscale changes, service restarts, or physical deployments are part of this source runner.** See [runtime truth](ODIN_RUNTIME.md) and [release gates](RELEASE_GATES.md).
+
+### Independent repair path
+
+A verified missed acknowledgment may be handled even if Thread's Orchestrator is unavailable. The independent GitHub watcher reads the authoritative run and mailbox state, records the last verified step, and produces the reviewed repair-brief input. The Builder or the failed model does not get responsibility for restarting itself. A stale approval or uncertain prior write stays blocked; do not pass it to a coding agent as a command to retry.
+
+Use deterministic triage first: distinguish unavailable delivery, a missed acknowledgment, and a verified code failure. Only hand a code repair to Codex when the incident is tied to the exact approved revision, a failing check or documented reproduction, and allowed files. Verify included capacity before one bounded launch and notify the owner when a real session starts. If Codex cannot launch or its start is unconfirmed, report it instead of trying another provider or creating a duplicate session.
+
+Codex returns a candidate patch and a regression test. Independent verification is separate. Applying the patch, modifying credentials, deploying, and rerunning the original job remain separate authorized actions. This describes the intended flow, not a live automatic dispatch.
