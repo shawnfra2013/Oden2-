@@ -52,7 +52,7 @@ const WRITE = "preflight-ack-outbox";
 const WATCH = "preflight-ack-watch";
 const ACK = "preflight-ack-record";
 
-function githubClient(secret, fetcher) {
+export function githubClient(secret, fetcher) {
   function failure(stage, category, status) {
     // Staging diagnostics only: no URLs, response data, IDs, or credentials.
     console.warn("thread_preflight_mailbox", { stage, category, ...(status === undefined ? {} : { status }) });
@@ -89,7 +89,7 @@ function githubClient(secret, fetcher) {
       ? { rows: parsed, hasNext: /rel="next"/.test(res.headers.get("Link") ?? "") } : parsed;
   };
 }
-const trustedBot = row => row?.user?.login === "github-actions[bot]" && row.user.type === "Bot";
+export const trustedBot = row => row?.user?.login === "github-actions[bot]" && row.user.type === "Bot";
 
 async function findEnrollment(github, marker, occurred) {
   // A valid receipt is at most 15 minutes old. Enrollment may precede it.
@@ -104,7 +104,7 @@ async function findEnrollment(github, marker, occurred) {
   throw Error("incomplete_mailbox_history");
 }
 
-async function publishOnce(storage, github, marker) {
+export async function publishOnce(storage, github, marker) {
   // The per-receipt durable reservation fences every write. Reconcile only by
   // the confirmed comment ID; an uncertain prior write is never repeated.
   const existing = await storage.get(WRITE);
