@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { claimBuilder, initBuilderClaims, receiveConfirmerVerdict } from "./builder-claim.mjs";
-import { handleRuntimeIdentity, verifyStagingRuntime } from "./staging-runtime-oidc.mjs";
+import { handleRuntimeIdentity, verifyStagingRuntime, inspectOwnerPreflightAlarm } from "./staging-runtime-oidc.mjs";
 
 const repository="shawnfra2013/Thread-Private-Bridge", owner="78291932", repo="1464749309";
 const branch="refs/heads/main", workflow=".github/workflows/threader-staging-orchestration.yml";
@@ -99,4 +99,49 @@ test("enabled Builder holds a signed but unreleased job and Confirmer rejects a 
   assert.equal(storage.sql.exec("SELECT id FROM confirmer_verdict").toArray().length,0);
   t.diagnostic(JSON.stringify({seen_at:new Date().toISOString(),fixture:true,builder:"release_pending_no_claim",
     confirmer:"mismatched_receipt_rejected",release_row:false,verdict_row:false}));
+});
+
+function ownerFixture() {
+  let tick=now*1000, alarm;
+  const kv=new Map(), posts=[];
+  const storage={async get(k){return kv.get(k)},async put(k,v){kv.set(k,v)},async setAlarm(t){alarm=t}};
+  const issue="https://api.github.com/repos/shawnfra2013/Thread-Private-Bridge/issues/2";
+  const sent="threader-staging-step:v1:"+[body.job,body.base,body.run,"1","stage-ready","success"].join(":");
+  const time=new Date(tick).toISOString();
+  const row={id:91,body:sent,user:{login:"github-actions[bot]",type:"Bot"},issue_url:issue,created_at:time,updated_at:time};
+  const fetcher=async(url,opt)=>{
+    assert.equal(opt.redirect,"manual");
+    if(opt.method==="POST"){
+      const marker=JSON.parse(opt.body).body;posts.push(marker);return Response.json({body:marker,id:99,user:{id:1}},{status:201});
+    }
+    return Response.json(row);
+  };
+  const env={THREAD_STAGING_RUNTIME_OIDC:"1",THREAD_STAGING_VERSION:{id:body.version},THREAD_NOTICE_GITHUB_TOKEN:"fixture-token-01234567890123456789"};
+  const deps={now,clock:()=>tick,fetchKeys:async()=>Response.json({keys}),fetcher};
+  const signed=(kind,receipt="")=>token({aud:"threader:staging:owner-preflight-"+kind+":"+[body.job,body.run,body.base,body.version].join(":")+(receipt?":"+receipt:"")});
+  return {row,posts,arm:()=>verifyStagingRuntime(storage,env,{...body,mode:"arm"},signed("arm"),deps),
+    ack:(receipt="91")=>verifyStagingRuntime(storage,env,{...body,mode:"ack",receipt},signed("ack",receipt),deps),
+    expire:()=>{tick+=31000},alert:()=>inspectOwnerPreflightAlarm(storage,env,()=>tick,fetcher),alarm:()=>alarm};
+}
+test("owner-start arms before receipt, acknowledges exact receipt once, and does not timeout",async()=>{
+  const f=ownerFixture();
+  assert.equal((await f.arm())?.status,"ARMED");
+  assert.equal(f.alarm(),now*1000+30000);
+  assert.match(f.posts[0],/^threader-owner-preflight-armed:v1:/);
+  assert.deepEqual(await f.ack(),{status:"ACKNOWLEDGED",receipt:"91",worker:"thread-supervised-job-pilot",version:body.version});
+  assert.equal(await f.ack(),null);
+  assert.equal(f.posts.filter(x=>x.startsWith("threader-owner-preflight-ack:")).length,1);
+  f.expire(); assert.deepEqual(await f.alert(),{status:"ACKNOWLEDGED"});
+});
+test("missing and mismatched owner-start receipt stay blocked and trigger the independent alarm",async()=>{
+  for (const fault of ["missing","wrong-run","wrong-id","edited","wrong-sender"]){
+    const f=ownerFixture();await f.arm();
+    if(fault==="wrong-run") f.row.body=f.row.body.replace(":14:1:",":17:1:");
+    if(fault==="edited") f.row.updated_at="2026-12-15T06:00:01Z";
+    if(fault==="wrong-sender") f.row.user={login:"some-user",type:"User"};
+    if(fault!=="missing") assert.equal(await f.ack(fault==="wrong-id"?"92":"91"),null);
+    f.expire();
+    assert.deepEqual(await f.alert(),{status:"BLOCKED",notice:"stored"});
+    assert.match(f.posts.at(-1),/^threader-owner-preflight-timeout:v1:/);
+  }
 });

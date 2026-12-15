@@ -7,7 +7,7 @@ import { handle } from "./route.mjs";
 import { runStagingRegression, stagingRegressionPath } from "./staging-regression.mjs";
 import { reportStatus, runReportAlarm, startReport } from "./report.mjs";
 import { handlePreflightMailbox, inspectPreflightMailboxAlarm, preflightMailboxPath, recordPreflightMailboxComment } from "./preflight-mailbox-ingress.mjs";
-import { handleRuntimeIdentity, runtimeProofPath, verifyStagingRuntime } from "./staging-runtime-oidc.mjs";
+import { handleRuntimeIdentity, inspectOwnerPreflightAlarm, runtimeProofPath, verifyStagingRuntime } from "./staging-runtime-oidc.mjs";
 import { initSnapshots, snapshotAction } from "./snapshot.mjs";
 
 export class ThreadJob extends DurableObject {
@@ -93,6 +93,8 @@ export class ThreadJob extends DurableObject {
 
   alarm() {
     return this.state.blockConcurrencyWhile(async () => {
+      const ownerPreflight = await inspectOwnerPreflightAlarm(this.storage, this.settings);
+      if (ownerPreflight) return ownerPreflight;
       const preflight = await inspectPreflightMailboxAlarm(this.storage, this.settings);
       if (preflight) return preflight;
       const staged = consumeConfirmerVerdict(this.storage);
