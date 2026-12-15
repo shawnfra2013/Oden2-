@@ -4,6 +4,7 @@ import { authorizeHeldBuilder, enrollWorkflowRevision, claimBuilder, initBuilder
 import { releaseWaiter } from "./release-wait.mjs";
 import { armCodingWatch, initCodingWatch, inspectCodingWatch } from "./coding-watchdog.mjs";
 import { handle } from "./route.mjs";
+import { runStagingRegression, stagingRegressionPath } from "./staging-regression.mjs";
 import { reportStatus, runReportAlarm, startReport } from "./report.mjs";
 import { initSnapshots, snapshotAction } from "./snapshot.mjs";
 
@@ -91,4 +92,9 @@ export class ThreadJob extends DurableObject {
   }
 }
 
-export default { fetch: handle };
+export default {
+  fetch(req, env) {
+    if (new URL(req.url).pathname === stagingRegressionPath) return runStagingRegression(req, env);
+    return handle(req, env);
+  },
+};
