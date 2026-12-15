@@ -1,0 +1,25 @@
+name: Verify Job Pilot staging build
+on:
+  push:
+    branches: [staging/job-pilot-cloudflare]
+permissions:
+  contents: read
+jobs:
+  dry-run:
+    if: github.repository_id == '1414399089'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Run Job Pilot and identity checks without credentials
+        run: node --test cloud/job-pilot/*.test.mjs cloud/threader-native-identity/*.test.mjs
+      - name: Bundle only, without Cloudflare upload or activation
+        working-directory: cloud/job-pilot
+        run: npx --yes wrangler@4.173.1 versions upload --dry-run --outdir "${RUNNER_TEMP}/job-pilot-bundle"

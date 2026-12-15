@@ -1,8 +1,9 @@
 name = "thread-supervised-job-pilot"
 main = "index.mjs"
 compatibility_date = "2026-12-13"
-workers_dev = false
+workers_dev = true
 preview_urls = false
+keep_vars = true
 
 [vars]
 THREAD_JOB_PILOT = "0"

@@ -53,3 +53,26 @@ test("a wrong receipt cannot close the watch; a matching acknowledgment closes w
   assert.equal(inspectCodingWatch(store,now,ack).phase,"complete");
   assert.equal(inspectCodingWatch(store,101100),null);
 });
+
+test("a finished watch stays in history without masking the next deadline", async(t)=>{
+  const store=fixture(t), alarms=[];
+  assert.equal(await armCodingWatch(store,release,(at)=>alarms.push(at),now),true);
+  assert.equal(inspectCodingWatch(store,101000).phase,"stalled");
+  const next={...release,job_id:"d".repeat(32),builder_run_id:"21",release_run_id:"22",expires_at:103};
+  assert.equal(await armCodingWatch(store,next,(at)=>alarms.push(at),101100),true);
+  assert.equal(inspectCodingWatch(store,103000)?.job_id,next.job_id);
+  assert.equal(readCodingWatch(store,next.job_id).phase,"stalled");
+  assert.equal(readCodingWatch(store,release.job_id).phase,"stalled");
+  assert.equal(inspectCodingWatch(store,103001),null);
+  assert.deepEqual(alarms,[101000,103000]);
+});
+
+test("another job cannot replace the active watch alarm", async(t)=>{
+  const store=fixture(t), alarms=[];
+  assert.equal(await armCodingWatch(store,release,(at)=>alarms.push(at),now),true);
+  const competing={...release,job_id:"d".repeat(32),expires_at:103};
+  assert.equal(await armCodingWatch(store,competing,(at)=>alarms.push(at),now),false);
+  assert.equal(readCodingWatch(store,competing.job_id),null);
+  assert.equal(inspectCodingWatch(store,101000)?.job_id,release.job_id);
+  assert.deepEqual(alarms,[101000]);
+});
