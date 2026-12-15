@@ -13,7 +13,7 @@ const receipt = { id: 17, body: "threader-tracked-ci:v1:" + identity + "success"
 const enrollment = { id: 16, body: "threader-tracked-ci-armed:v1:" + identity + "registered", user: bot };
 const workerSecret = "fake-stage-key-".repeat(4);
 function fixture() {
-  const rows = [receipt, enrollment], posts = [], values = new Map(), alarms = [];
+  const rows = [receipt, enrollment], posts = [], reads = [], values = new Map(), alarms = [];
   const env = { THREAD_STAGING_PREFLIGHT_ACK: "1", THREAD_STAGING_RECEIPT_WEBHOOK_SECRET: workerSecret,
     THREAD_NOTICE_GITHUB_TOKEN: "fixture-only-".repeat(4) };
   const storage = { async get(key) { return values.get(key); }, async put(key, value) { values.set(key, value); },
@@ -33,15 +33,23 @@ function fixture() {
       return Response.json(data, { status: 201 });
     }
     assert.equal(opts.method, "GET");
-    return Response.json(url.endsWith("/issues/comments/17") ? receipt :
-      url.endsWith("/pulls/18") ? pr : url.endsWith("/actions/runs/456") ? proof : rows);
+    reads.push(url);
+    const path = new URL(url);
+    if (path.pathname.endsWith("/issues/2/comments")) {
+      const count = Number(path.searchParams.get("per_page"));
+      const page = Number(path.searchParams.get("page") || "1");
+      const headers = rows.length > page * count ? { Link: '<https://unused.test>; rel="next"' } : {};
+      return Response.json(rows.slice((page - 1) * count, page * count), { headers });
+    }
+    return Response.json(path.pathname.includes("/issues/comments/") ? rows.find(r => r.id === Number(path.pathname.split("/").at(-1))) :
+      url.endsWith("/pulls/18") ? pr : proof);
   }
   let calls = 0;
   env.THREAD_JOBS = { getByName(key) {
     assert.equal(key, "preflight-ack:17"); calls++;
     return { recordPreflightMailboxComment(id) { return recordPreflightMailboxComment(storage, env, id, () => now, fetcher); } };
   }};
-  return { storage, env, proof, pr, fetcher, posts, alarms, calls: () => calls };
+  return { storage, env, proof, pr, fetcher, rows, reads, posts, alarms, calls: () => calls };
 }
 function event(key = workerSecret) {
   const body = JSON.stringify({ action: "created", repository: repo,
@@ -128,4 +136,33 @@ test("GitHub identity binds the relay workflow and exact receipt, once, without 
   assert.equal((await send(token({ jti: "another-valid-token-id" }))).status, 401);
   assert.equal(f.posts.length, 1);
   assert.equal((await inspectPreflightMailboxAlarm(f.storage, f.env, () => now + 30000, f.fetcher)).status, "ACKNOWLEDGED");
+});
+
+test("a mailbox larger than the response cap still finds the exact enrollment on a second bounded page", async () => {
+  const f = fixture();
+  f.rows.splice(1, 0, ...Array.from({ length: 14 }, (_, i) => ({
+    id: 500 + i, user: bot, body: "other-event-" + i, responseMetadata: "x".repeat(10000),
+  })));
+  assert.ok(JSON.stringify(f.rows).length > 131072);
+  assert.equal((await (await handlePreflightMailbox(event(), f.env)).json()).status, "RECORDED");
+  assert.equal(f.posts.length, 1);
+  const lists = f.reads.map(url => new URL(url)).filter(url => url.pathname.endsWith("/issues/2/comments"));
+  assert.deepEqual(lists.map(url => url.searchParams.get("page")), ["1", "2"]);
+  assert.ok(lists.every(url => url.searchParams.get("per_page") === "10" && url.searchParams.has("since")));
+});
+
+test("an unconfirmed acknowledgment write does not pass and is never sent twice", async () => {
+  const f = fixture();
+  let attempts = 0;
+  const fetcher = (url, opts) => {
+    if (opts.method === "POST") {
+      attempts++;
+      return Response.json({}, { status: 503 });
+    }
+    return f.fetcher(url, opts);
+  };
+  const call = () => recordPreflightMailboxComment(f.storage, f.env, 17, () => now, fetcher);
+  assert.equal((await call()).status, "UNVERIFIED");
+  assert.equal((await call()).status, "UNVERIFIED");
+  assert.equal(attempts, 1);
 });
