@@ -9,3 +9,11 @@ This branch is for an upload-only Cloudflare Workers Builds connection. It is no
 - Do not use `wrangler deploy` for this connection. An uploaded version is not an active deployment. Verify the upload against the exact commit and verify that the previously active version is unchanged. Activation remains a separate approved step and requires runtime parity, the expected bindings, and the Test One evidence gates.
 
 Local verification (from the repository root): `node --test cloud/job-pilot/*.test.mjs cloud/threader-native-identity/*.test.mjs`. Run the same upload command with `--dry-run` from `cloud/job-pilot` to verify bundling without credentials or mutation.
+
+## Upload receipt and acknowledgment (review gate)
+
+A successful build is not an active deployment. The read-only build verifier must match the approved commit, the staging trigger and Worker, the single upload-only version reported by the build, and the version stored on that Worker. It does not request activation.
+
+The build event handler should call `checkpointNativeStagingUpload` through the existing staging-only read connection and reuse the private mailbox outbox. A receipt is keyed by the exact build, commit, version and outcome. Preserve an authenticated delivery acknowledgment from each intended reader, Thread’s Orchestrator and the observer. Do not copy build logs into the mailbox. Before the existing deadline, a missing acknowledgment remains a wait; at the deadline it is a failed handoff. The watchdog, independent of this send, owns deadline reporting. Nobody should manually publish a receipt on Thread’s behalf during a proof run.
+
+The module and offline checks are source-only. Wiring the provider event, read connection, outbox, acknowledgment adapter and watchdog is required before claiming that an uploaded version can be promoted automatically.
