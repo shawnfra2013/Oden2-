@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
+import { claimBuilder, initBuilderClaims, receiveConfirmerVerdict } from "./builder-claim.mjs";
 import { handleRuntimeIdentity, verifyStagingRuntime } from "./staging-runtime-oidc.mjs";
 
 const repository="shawnfra2013/Thread-Private-Bridge", owner="78291932", repo="1464749309";
@@ -56,4 +58,45 @@ test("invalid run, scope, environment, replay context, and wrong worker version 
   f.env.THREAD_STAGING_RUNTIME_OIDC="0";
   assert.equal((await handleRuntimeIdentity(request(body,token()),f.env)).status,404);
   assert.equal(f.calls(),0);
+});
+
+test("enabled Builder holds a signed but unreleased job and Confirmer rejects a mismatched candidate receipt", async (t) => {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  const storage={sql:{exec(q,...params) {
+    const statement=db.prepare(q);
+    if (/^SELECT|RETURNING/i.test(q) || / RETURNING /i.test(q)) {
+      const data=statement.all(...params);return {toArray:()=>data};
+    }
+    statement.run(...params);return {toArray:()=>[]};
+  }},transactionSync(fn) {
+    db.exec("BEGIN");try {const result=fn(); db.exec("COMMIT"); return result;}
+    catch(e){db.exec("ROLLBACK");throw e;}
+  }};
+  initBuilderClaims(storage.sql);
+  const digest="d".repeat(64), head="e".repeat(40), wrongHead="f".repeat(40), buildRun="15", confirmRun="16";
+  const buildPath=".github/workflows/threader-approved-build.yml", confirmPath=".github/workflows/threader-approved-confirm.yml";
+  const pin={jobId:body.job,issue:269,purpose:"builder-claim",expiresAt:now+120,repository,repositoryId:repo,
+    ownerId:owner,actorId:owner,sourceRevision:body.base,workflow:buildPath,workflowSha:body.workflow,
+    runId:buildRun,confirmerRunId:confirmRun,confirmerWorkflowSha:body.workflow,confirmerActorId:owner,
+    confirmerCheckDigest:digest};
+  const env={THREAD_BUILDER_STAGING:"1",THREAD_BUILDER_PLAN:JSON.stringify(pin)};
+  const options={now,fetchKeys:async()=>Response.json({keys})};
+  const common={sub:"repo:"+repository+":ref:"+branch,environment:undefined};
+  const signed=(kind,p,suffix="")=>token({...common,run_id:kind==="builder-claim"?buildRun:confirmRun,workflow_ref:repository+"/"+p+"@"+branch,
+    aud:"threader:staging:"+kind+":"+body.job+":"+(kind==="builder-claim"?buildRun:confirmRun)+":"+body.base+suffix});
+  const held=await claimBuilder(storage,env,body.job,signed("builder-claim",buildPath),options);
+  assert.equal(held?.phase,"release_pending");
+  assert.equal(storage.sql.exec("SELECT id FROM builder_claim").toArray().length,0);
+  // This is a local fake candidate, not the product of an unauthorized run.
+  storage.sql.exec("INSERT INTO builder_candidate (id,payload) VALUES (?,?)",body.job,
+    JSON.stringify({phase:"candidate",job_id:body.job,issue:269,base_revision:body.base,candidate_head:wrongHead,workflow_run_id:buildRun}));
+  let alarms=0;
+  const verdict=await receiveConfirmerVerdict(storage,env,body.job,head,"PASS",digest,
+    signed("confirmer-verdict",confirmPath,":"+head+":PASS:"+digest),{...options,arm:()=>{alarms++;}});
+  assert.equal(verdict,null);
+  assert.equal(alarms,0);
+  assert.equal(storage.sql.exec("SELECT id FROM confirmer_verdict").toArray().length,0);
+  t.diagnostic(JSON.stringify({seen_at:new Date().toISOString(),fixture:true,builder:"release_pending_no_claim",
+    confirmer:"mismatched_receipt_rejected",release_row:false,verdict_row:false}));
 });
