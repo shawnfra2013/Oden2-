@@ -29,3 +29,10 @@ class_name = "ThreadJob"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["ThreadJob"]
+
+# Native terminal build events notify the private relay; this grants no deploy authority.
+[[queues.consumers]]
+queue = "thread-job-pilot-build-events"
+max_batch_size = 1
+max_batch_timeout = 0
+max_retries = 2
