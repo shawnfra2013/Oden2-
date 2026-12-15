@@ -1,7 +1,7 @@
 """Tests for bounded no-execution coding agent handoff."""
 import unittest
 
-from scripts.odin_agent_handoff import handoff
+from scripts.odin_agent_handoff import handoff, repair_handoff
 
 SHA = "a" * 40
 
@@ -25,6 +25,36 @@ class HandoffTests(unittest.TestCase):
         self.assertFalse(item["coding_agent_attached_verified"])
         self.assertFalse(item["operator_authorization_verified"])
         self.assertFalse(item["codespace_started"])
+
+    def test_repair_brief_demands_same_base_and_independent_review(self):
+        incident = {
+            "job_id": "c" * 32, "base_sha": SHA, "stage": "approval_acknowledgment",
+            "reason": "acknowledgment_deadline_elapsed", "delivery": "unconfirmed",
+        }
+        brief = repair_handoff(contract(), incident, local_sha=SHA, clean=True)
+        self.assertEqual((brief["role"], brief["next_owner"]), ("builder", "confirmer"))
+        self.assertEqual(brief["rulebook"]["revision"], SHA)
+        self.assertEqual(brief["builder_card"]["policy_sha"], SHA)
+        self.assertEqual(brief["builder_card"]["authorization"], "requirements_only")
+        self.assertIn("AGENTS.md", brief["rulebook"]["paths"])
+        self.assertTrue(brief["candidate_only"])
+        self.assertEqual(brief["launch_status"], "not_started")
+        self.assertEqual(brief["launch_requirements"]["notify"], ["owner", "orchestrator"])
+        self.assertTrue(brief["launch_requirements"]["included_capacity_must_be_verified"])
+        self.assertFalse(brief["launch_requirements"]["paid_fallback"])
+        self.assertFalse(brief["learning_record"]["raw_logs"])
+        self.assertTrue(brief["learning_record"]["training_requires_review"])
+        self.assertTrue(brief["must_preserve_approval_gate"])
+        self.assertTrue(brief["must_confirm_original_write_before_retry"])
+        self.assertTrue(brief["must_not_apply_recovery_without_owner_decision"])
+        self.assertFalse(brief["operator_authorization_verified"])
+        self.assertEqual(brief["delivery"], "unconfirmed")
+        for change in ({"base_sha": "b" * 40}, {"command": "ignored"}, {"delivery": "guessed"}, {"job_id": "test01"}):
+            with self.assertRaises(ValueError):
+                repair_handoff(contract(), incident | change, local_sha=SHA, clean=True)
+        self.assertEqual(
+            repair_handoff(contract(), incident, local_sha=SHA, clean=False)["status"], "BLOCKED",
+        )
 
     def test_stale_or_dirty_checkout_blocks(self):
         self.assertEqual(handoff(contract(), local_sha="b" * 40, clean=True)["status"], "BLOCKED")

@@ -12,7 +12,7 @@ import subprocess
 from pathlib import Path
 
 from scripts.odin_codespace import ROOT, sha_at
-from scripts.odin_task_contract import validate_contract
+from scripts.odin_task_contract import role_card, validate_contract
 
 MAX_BYTES = 16000
 
@@ -54,6 +54,56 @@ def handoff(contract: dict, *, local_sha: str | None,
     }
 
 
+def repair_handoff(contract: dict, failure: dict, *, local_sha: str | None,
+                   clean: bool | None) -> dict:
+    """Prepare one candidate-only repair brief from trusted incident metadata."""
+    checked = handoff(contract, local_sha=local_sha, clean=clean)
+    allowed = {"job_id", "base_sha", "stage", "reason", "delivery"}
+    if (not isinstance(failure, dict) or set(failure) != allowed
+            or failure["base_sha"] != checked["expected_base_sha"]
+            or failure["stage"] != "approval_acknowledgment"
+            or failure["reason"] != "acknowledgment_deadline_elapsed"
+            or failure["delivery"] not in ("confirmed", "unconfirmed")):
+        raise ValueError("Invalid or mismatched repair incident")
+    # The canonical rules travel by pinned reference, not a duplicated prompt.
+    card = role_card(contract, role="B", job_id=failure["job_id"],
+                     attempt=1, policy_sha=checked["expected_base_sha"])
+    return {
+        **checked,
+        "role": "builder",
+        "builder_card": card,
+        "rulebook": {
+            "revision": card["policy_sha"],
+            "paths": ["AGENTS.md","docs/WORK_WITH_ODIN.md","ODIN_WORKFLOW.md","docs/COLLABORATION_FRAMEWORK.md"],
+        },
+        "job_id": failure["job_id"],
+        "failure_stage": failure["stage"],
+        "failure_reason": failure["reason"],
+        "delivery": failure["delivery"],
+        "next_owner": "confirmer",
+        "candidate_only": True,
+        "launch_status": "not_started",
+        "launch_requirements": {
+            "included_capacity_must_be_verified": True,
+            "paid_fallback": False,
+            "expected_proof": "matching_codex_session_started",
+            "notify": ["owner", "orchestrator"],
+            "notify_once_per_confirmed_session": True,
+        },
+        "learning_record": {
+            "destination": "private_review_queue",
+            "include": ["job_id", "failure_stage", "failure_reason", "delivery",
+                        "launch_reason", "outcome", "next_decision"],
+            "training_requires_review": True,
+            "raw_logs": False,
+        },
+        "must_preserve_approval_gate": True,
+        "must_confirm_original_write_before_retry": True,
+        "require_fail_then_pass_regression": True,
+        "must_not_apply_recovery_without_owner_decision": True,
+    }
+
+
 def read_contract(file: Path) -> dict:
     if file.is_symlink() or not file.is_file() or not 0 < file.stat().st_size <= MAX_BYTES:
         raise ValueError("Unsafe contract file")
@@ -63,10 +113,13 @@ def read_contract(file: Path) -> dict:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--contract", type=Path, required=True)
+    parser.add_argument("--failure", type=Path, help="Trusted private incident metadata; no raw logs")
     args = parser.parse_args()
     try:
-        result = handoff(read_contract(args.contract), local_sha=sha_at(),
-                         clean=tracked_clean())
+        contract = read_contract(args.contract)
+        checkout = {"local_sha": sha_at(), "clean": tracked_clean()}
+        result = (repair_handoff(contract, read_contract(args.failure), **checkout)
+                  if args.failure else handoff(contract, **checkout))
     except (ValueError, OSError, TypeError):
         result = {
             "status": "BLOCKED", "reason": "invalid_contract_or_source",
