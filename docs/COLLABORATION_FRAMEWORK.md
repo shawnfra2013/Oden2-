@@ -46,6 +46,12 @@ At acceptance, the Orchestrator records each required step in the existing job r
 
 If a receipt is missing at the deadline, don't check the box or start a dependent step. The watchdog reports the last verified step, who owes the receipt, and what to investigate. A mismatched receipt is investigated but never advances a job; a duplicate doesn't dispatch again. Optional steps may be marked not needed with a reason, never silently checked off. For staging, demonstrate normal progression plus a missing, mismatched, and duplicate receipt without a false completion.
 
+### Introducing a tool
+
+Register each tool once with its purpose, authorized roles, readiness, and the event that calls for using it. The Orchestrator assigns the check, the Runner enforces the scope and records the tool result, and the Confirmer verifies that result when it is required for acceptance. The Builder sees only the tools and evidence its task needs. A missing or unavailable tool is not permission to substitute a paid call or widen access.
+
+For a stalled handoff, query the job timeline for the last verified step and expected receipt before asking a model to diagnose it. For an unsettled provider or runtime fact, check the approved source reader first and keep the source link or explicit unavailable result. Require evidence of that check and a remaining reasoning question before a stronger model call. An unavailable check may be reported as a blocker; it is never recorded as passed. In staging, demonstrate that a skipped prerequisite prevents inference, a verified result allows an approved request, and unavailability stays visible without duplicate work.
+
 **Current proof:** the private bridge can verify allowlisted existing GitHub checks and send a result. The isolated [app benchmark](https://github.com/shawnfra2013/Thread/issues/222) produced a candidate that failed source review; its independent browser test is still unverified. The bridge has not assigned that Builder job. [#190](https://github.com/shawnfra2013/Thread/issues/190) tracks the missing O → B → C round trip. First prove one exact handoff and duplicate rejection, then two independent jobs with one waiting. Live Samsung display of the same job and receipt is a separate gate.
 
 ## First coding module — exclusive source-task leases (issue #97)
