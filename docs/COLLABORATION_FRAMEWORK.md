@@ -23,6 +23,37 @@
 
 The runner checks scope before use. If a task crosses a role or file boundary, stop that action and return the finding to O; unrelated work may continue. Use one job ID, an attempt ID, and an exact revision. Accept a claim only against an approved job; show waiting or running only from actual records. Repeated delivery cannot start a second attempt. An ambiguous write is reconciled before retry. If a dependency changes, invalidate only affected evidence and notify the relevant owner. Use the existing [ping contract](THREAD_PING_WORKFLOW.md); stored notes, observed delivery, and a verified result are distinct.
 
+### Handoff rules by role
+
+- **Orchestrator:** Record the next owner, the expected receipt and a deadline before dispatch. Advance only when the job, attempt, revision and expected evidence match. A pending request is not denied; an expired approval needs a new approval. If an acknowledgment is missing, inspect the last confirmed step and report what is missing. Reconcile an uncertain write before any retry.
+- **Builder:** Return the exact candidate commit and check evidence to the Orchestrator. The Confirmer is the next reviewer, not someone the Builder authorizes or dispatches. If approval or a prerequisite is missing, report the blocker and wait; do not borrow another role’s permissions.
+- **Confirmer:** Check the exact candidate independently and report required failures, missing or stale evidence, and skips separately. A skipped required check cannot pass. A verdict is not proof Thread received or acted on it.
+- **Runner and watchdog:** Enforce permissions outside the model. Track the expected receipt before a job starts, then wake on a receipt or deadline. Report a stall without approving work or repeating an uncertain action.
+
+Use the existing contract to generate each role’s card. A card explains requirements; it does not grant access or establish that a live workflow consumed it. An independent run allows one approved start; any manual dispatch or rescue after that makes the run supervised.
+
+### Receipt-backed job checklist
+
+At acceptance, the Orchestrator records each required step in the existing job record: owner, predecessor, deadline, expected evidence, job ID, attempt, and relevant revision. For every state transition, notify the Orchestrator and any assigned test observer using the [ping contract](THREAD_PING_WORKFLOW.md). The ping wakes the recipient; the authenticated matching receipt updates the checklist. The Orchestrator advances at most once.
+
+| Evidence | Checklist effect |
+| --- | --- |
+| Provider accepted the dispatch | Mark queued, not running. |
+| Runner proves the step started | Mark running, not done. |
+| Builder returns the matching candidate revision | Mark build done; the Orchestrator dispatches independent verification. |
+| Confirmer returns a matching verdict with required check evidence | Record PASS, FAIL or BLOCKED. Only an independently verified PASS checks off verification. |
+| Final outcome is acknowledged by the intended owner | Close the handoff; retain the actual verdict and its evidence. |
+
+If a receipt is missing at the deadline, don't check the box or start a dependent step. The watchdog reports the last verified step, who owes the receipt, and what to investigate. A mismatched receipt is investigated but never advances a job; a duplicate doesn't dispatch again. Optional steps may be marked not needed with a reason, never silently checked off. For staging, demonstrate normal progression plus a missing, mismatched, and duplicate receipt without a false completion.
+
+For an approved staging preflight, the Orchestrator enrolls the job and PR. The relay resolves the exact current commit from GitHub and records which run it is watching. Treat an enrollment receipt as **watch armed**, not **preflight passed**. Only a matching terminal receipt moves the checklist. A missing or late enrollment is a blocker to investigate, not an instruction to restart the job. When a new commit supersedes the old one, do not apply the old result to the new job revision.
+
+### Introducing a tool
+
+Register each tool once with its purpose, authorized roles, readiness, and the event that calls for using it. The Orchestrator assigns the check, the Runner enforces the scope and records the tool result, and the Confirmer verifies that result when it is required for acceptance. The Builder sees only the tools and evidence its task needs. A missing or unavailable tool is not permission to substitute a paid call or widen access.
+
+For a stalled handoff, query the job timeline for the last verified step and expected receipt before asking a model to diagnose it. For an unsettled provider or runtime fact, check the approved source reader first and keep the source link or explicit unavailable result. Require evidence of that check and a remaining reasoning question before a stronger model call. An unavailable check may be reported as a blocker; it is never recorded as passed. In staging, demonstrate that a skipped prerequisite prevents inference, a verified result allows an approved request, and unavailability stays visible without duplicate work.
+
 **Current proof:** the private bridge can verify allowlisted existing GitHub checks and send a result. The isolated [app benchmark](https://github.com/shawnfra2013/Thread/issues/222) produced a candidate that failed source review; its independent browser test is still unverified. The bridge has not assigned that Builder job. [#190](https://github.com/shawnfra2013/Thread/issues/190) tracks the missing O → B → C round trip. First prove one exact handoff and duplicate rejection, then two independent jobs with one waiting. Live Samsung display of the same job and receipt is a separate gate.
 
 ## First coding module — exclusive source-task leases (issue #97)
