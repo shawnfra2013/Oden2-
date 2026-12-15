@@ -23,6 +23,15 @@
 
 The runner checks scope before use. If a task crosses a role or file boundary, stop that action and return the finding to O; unrelated work may continue. Use one job ID, an attempt ID, and an exact revision. Accept a claim only against an approved job; show waiting or running only from actual records. Repeated delivery cannot start a second attempt. An ambiguous write is reconciled before retry. If a dependency changes, invalidate only affected evidence and notify the relevant owner. Use the existing [ping contract](THREAD_PING_WORKFLOW.md); stored notes, observed delivery, and a verified result are distinct.
 
+### Handoff rules by role
+
+- **Orchestrator:** Record the next owner, the expected receipt and a deadline before dispatch. Advance only when the job, attempt, revision and expected evidence match. A pending request is not denied; an expired approval needs a new approval. If an acknowledgment is missing, inspect the last confirmed step and report what is missing. Reconcile an uncertain write before any retry.
+- **Builder:** Return the exact candidate commit and check evidence to the Orchestrator. The Confirmer is the next reviewer, not someone the Builder authorizes or dispatches. If approval or a prerequisite is missing, report the blocker and wait; do not borrow another role’s permissions.
+- **Confirmer:** Check the exact candidate independently and report required failures, missing or stale evidence, and skips separately. A skipped required check cannot pass. A verdict is not proof Thread received or acted on it.
+- **Runner and watchdog:** Enforce permissions outside the model. Track the expected receipt before a job starts, then wake on a receipt or deadline. Report a stall without approving work or repeating an uncertain action.
+
+Use the existing contract to generate each role’s card. A card explains requirements; it does not grant access or establish that a live workflow consumed it. An independent run allows one approved start; any manual dispatch or rescue after that makes the run supervised.
+
 **Current proof:** the private bridge can verify allowlisted existing GitHub checks and send a result. The isolated [app benchmark](https://github.com/shawnfra2013/Thread/issues/222) produced a candidate that failed source review; its independent browser test is still unverified. The bridge has not assigned that Builder job. [#190](https://github.com/shawnfra2013/Thread/issues/190) tracks the missing O → B → C round trip. First prove one exact handoff and duplicate rejection, then two independent jobs with one waiting. Live Samsung display of the same job and receipt is a separate gate.
 
 ## First coding module — exclusive source-task leases (issue #97)
