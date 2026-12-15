@@ -81,6 +81,13 @@ export async function verifyGitHubRun(token, pin, {
     const enroll = pin.purpose === "workflow-enrollment";
     const stagingGrant = pin.purpose === "staging-promotion-grant";
     const preflightAck = pin.purpose === "preflight-receipt-ack";
+    const runtimeProof = pin.purpose === "staging-runtime-proof";
+    if (runtimeProof && (pin.stageProof === true || pin.orchestration !== undefined
+        || pin.repository !== "shawnfra2013/Thread-Private-Bridge" || pin.repositoryId !== "1464749309"
+        || pin.ownerId !== "78291932" || pin.actorId !== "78291932"
+        || pin.workflow !== ".github/workflows/threader-staging-orchestration.yml"
+        || !/^[a-f0-9]{32}$/.test(pin.jobId ?? "")
+        || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(pin.version ?? ""))) return denied();
     if (preflightAck && (pin.stageProof === true || pin.orchestration !== undefined
         || pin.workflow !== ".github/workflows/threader-tracked-ci-completion.yml"
         || typeof pin.receiptId !== "string" || !id.test(pin.receiptId)
@@ -94,7 +101,7 @@ export async function verifyGitHubRun(token, pin, {
         || pin.approvalExpiresAt - now > 3600)) return denied();
     if (enroll && (pin.stageProof === true || !/^[a-f0-9]{32}$/.test(pin.jobId ?? "")
         || pin.workflow !== ".github/workflows/threader-approved-release.yml")) return denied();
-    if (pin.purpose !== undefined && !buildClaim && !buildResult && !confirm && !release && !enroll && !stagingGrant && !preflightAck) return denied();
+    if (pin.purpose !== undefined && !buildClaim && !buildResult && !confirm && !release && !enroll && !stagingGrant && !preflightAck && !runtimeProof) return denied();
     const proof = pin.stageProof === true;
     // Explicit server-owned mode for reusable jobs inside one owner-started run.
     // This binds a stage identity; it never authorizes a job or bypasses its journal.
@@ -115,12 +122,14 @@ export async function verifyGitHubRun(token, pin, {
     if ((buildResult || confirm) && (!sha.test(pin.candidateHead ?? "") || pin.candidateHead === pin.sourceRevision)) return denied();
     const ref = proof ? "refs/heads/dev/thread-receipt-wake" : "refs/heads/main";
     const [owner, repo] = pin.repository.split("/");
-    const subjectScope = preflightAck ? ":environment:thread-staging" : ":ref:" + ref;
+    const subjectScope = preflightAck || runtimeProof ? ":environment:thread-staging" : ":ref:" + ref;
     const subjects = ["repo:" + pin.repository + subjectScope,
       "repo:" + owner + "@" + pin.ownerId + "/" + repo + "@" + pin.repositoryId + subjectScope];
     const expected = {
       iss: issuer, aud: preflightAck
         ? "threader:staging:preflight-receipt-ack:" + pin.receiptId + ":" + pin.receiptRunId + ":" + pin.runId + ":" + pin.sourceRevision
+        : runtimeProof
+        ? "threader:staging:runtime-proof:" + pin.jobId + ":" + pin.runId + ":" + pin.sourceRevision + ":" + pin.version
         : buildClaim || buildResult || confirm || release || enroll || stagingGrant
         ? "threader:staging:" + pin.purpose + ":" + pin.jobId + ":" + pin.runId + ":" + pin.sourceRevision
           + (buildResult || confirm ? ":" + pin.candidateHead : "")
@@ -136,7 +145,7 @@ export async function verifyGitHubRun(token, pin, {
       ...(orchestrated ? { job_workflow_ref: pin.repository + "/" + pin.workflow + "@" + ref,
         job_workflow_sha: pin.workflowSha } : {}),
       runner_environment: "github-hosted",
-      ...(preflightAck ? { environment: "thread-staging" } : {}),
+      ...(preflightAck || runtimeProof ? { environment: "thread-staging" } : {}),
     };
     if (orchestrated && (typeof c?.check_run_id !== "string" || !id.test(c.check_run_id))) return denied();
     if (!c || !subjects.includes(c.sub) || Object.entries(expected).some(([k, v]) => c[k] !== v)
@@ -173,6 +182,7 @@ export async function verifyGitHubRun(token, pin, {
     stage = "journal_commit";
     const replayScope = stagingGrant ? pin.repositoryId + ":staging-promotion:" + pin.jobId
       : preflightAck ? pin.repositoryId + ":preflight-receipt-ack:" + pin.receiptId
+      : runtimeProof ? pin.repositoryId + ":staging-runtime-proof:" + pin.runId
       : pin.repositoryId + ":" + pin.runId + (orchestrated ? ":" + pin.purpose + ":" + c.check_run_id : "");
     if (stagingGrant && c.exp > pin.approvalExpiresAt) return denied();
     if (await claimOnce(replayScope, c.jti, c.exp, orchestrated ? c.check_run_id : undefined) !== true) return denied();

@@ -7,6 +7,7 @@ import { handle } from "./route.mjs";
 import { runStagingRegression, stagingRegressionPath } from "./staging-regression.mjs";
 import { reportStatus, runReportAlarm, startReport } from "./report.mjs";
 import { handlePreflightMailbox, inspectPreflightMailboxAlarm, preflightMailboxPath, recordPreflightMailboxComment } from "./preflight-mailbox-ingress.mjs";
+import { handleRuntimeIdentity, runtimeProofPath, verifyStagingRuntime } from "./staging-runtime-oidc.mjs";
 import { initSnapshots, snapshotAction } from "./snapshot.mjs";
 
 export class ThreadJob extends DurableObject {
@@ -66,6 +67,10 @@ export class ThreadJob extends DurableObject {
     ));
   }
 
+  verifyStagingRuntime(plan, token) {
+    return this.state.blockConcurrencyWhile(() => verifyStagingRuntime(this.storage, this.settings, plan, token));
+  }
+
   recordPreflightMailboxOidc(id, relayRun, token) {
     return this.state.blockConcurrencyWhile(() => recordPreflightMailboxComment(this.storage, this.settings, id, Date.now, fetch, { relayRun, token }));
   }
@@ -105,6 +110,7 @@ export class ThreadJob extends DurableObject {
 
 export default {
   fetch(req, env) {
+    if (new URL(req.url).pathname === runtimeProofPath) return handleRuntimeIdentity(req, env);
     if (new URL(req.url).pathname === preflightMailboxPath) return handlePreflightMailbox(req, env);
     if (new URL(req.url).pathname === stagingRegressionPath) return runStagingRegression(req, env);
     return handle(req, env);
