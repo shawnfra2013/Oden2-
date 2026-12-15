@@ -2,6 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import { init, jobAction } from "./job.mjs";
 import { claimBuilder, initBuilderClaims, submitBuilderCandidate, receiveConfirmerVerdict, consumeConfirmerVerdict, releaseBuilder } from "./builder-claim.mjs";
 import { releaseWaiter } from "./release-wait.mjs";
+import { armCodingWatch, initCodingWatch, inspectCodingWatch } from "./coding-watchdog.mjs";
 import { handle } from "./route.mjs";
 import { reportStatus, runReportAlarm, startReport } from "./report.mjs";
 import { initSnapshots, snapshotAction } from "./snapshot.mjs";
@@ -15,13 +16,19 @@ export class ThreadJob extends DurableObject {
     init(this.storage.sql);
     initBuilderClaims(this.storage.sql);
     initSnapshots(this.storage.sql);
+    initCodingWatch(this.storage.sql);
     this.releaseWait = releaseWaiter();
   }
 
   async releaseBuilder(id, token, proposedRun, releaseRun) {
-    const receipt = await releaseBuilder(this.storage, this.settings, id, token, { proposedRun, releaseRun });
-    if (receipt) this.releaseWait.notify(receipt.builder_run_id);
-    return receipt;
+    return this.state.blockConcurrencyWhile(async () => {
+      const receipt = await releaseBuilder(this.storage, this.settings, id, token, { proposedRun, releaseRun });
+      if (!receipt) return null;
+      if (this.settings.THREAD_BUILDER_WATCHDOG === "1" && !await armCodingWatch(
+        this.storage, receipt, (deadline) => this.storage.setAlarm(deadline))) return null;
+      this.releaseWait.notify(receipt.builder_run_id);
+      return receipt;
+    });
   }
 
   async claimBuilder(id, token, proposedRun) {
@@ -29,7 +36,9 @@ export class ThreadJob extends DurableObject {
     if (pending?.phase !== "release_pending") return pending;
     const signaled = await this.releaseWait.wait(pending.workflow_run_id, () => {
       const row = this.storage.sql.exec("SELECT id FROM builder_release WHERE id = ?", id).toArray()[0];
-      return row?.id === id;
+      const watch = this.storage.sql.exec("SELECT payload FROM coding_watch WHERE id = ?", id).toArray()[0];
+      return row?.id === id && (this.settings.THREAD_BUILDER_WATCHDOG !== "1"
+        || (watch && JSON.parse(watch.payload).phase === "armed"));
     });
     // The signal isn't authority. Re-check the token and durable exact release.
     return signaled ? claimBuilder(this.storage, this.settings, id, token, { proposedRun }) : pending;
@@ -61,7 +70,9 @@ export class ThreadJob extends DurableObject {
   alarm() {
     return this.state.blockConcurrencyWhile(async () => {
       const staged = consumeConfirmerVerdict(this.storage);
-      if (staged) return staged;
+      const watch = inspectCodingWatch(this.storage, Date.now(), staged);
+      if (watch?.phase === "armed") await this.storage.setAlarm(watch.deadline);
+      if (watch || staged) return staged ?? watch;
       return runReportAlarm(this.storage, this.settings);
     });
   }

@@ -1,3 +1,4 @@
+import { initCodingWatch } from "../job-pilot/coding-watchdog.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
@@ -150,6 +151,10 @@ test("builder is bound to its job, separate from check-only identity, and can cl
     const releaseReceipt = await released.json();
     assert.equal(releaseReceipt.builder_run_id, "80");
     assert.deepEqual(await (await release(token(releaseClaims))).json(), releaseReceipt);
+    initCodingWatch({exec: (q) => db.exec(q)});
+    const unmonitored = await claimBuilder(storage, { ...env, THREAD_BUILDER_WATCHDOG: "1" }, id, token(c), options());
+    assert.equal(unmonitored.phase, "release_pending");
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM builder_claim").get().n, 0);
     const results = await Promise.all([handle(req(token(c)), lane), handle(req(token(c)), lane)]);
     assert.deepEqual(results.map(r => r.status).sort(), [201, 403]);
     assert.deepEqual(await results.find(r => r.status === 201).json(), {
