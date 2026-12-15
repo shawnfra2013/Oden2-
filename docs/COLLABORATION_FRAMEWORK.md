@@ -32,6 +32,20 @@ The runner checks scope before use. If a task crosses a role or file boundary, s
 
 Use the existing contract to generate each role’s card. A card explains requirements; it does not grant access or establish that a live workflow consumed it. An independent run allows one approved start; any manual dispatch or rescue after that makes the run supervised.
 
+### Receipt-backed job checklist
+
+At acceptance, the Orchestrator records each required step in the existing job record: owner, predecessor, deadline, expected evidence, job ID, attempt, and relevant revision. For every state transition, notify the Orchestrator and any assigned test observer using the [ping contract](THREAD_PING_WORKFLOW.md). The ping wakes the recipient; the authenticated matching receipt updates the checklist. The Orchestrator advances at most once.
+
+| Evidence | Checklist effect |
+| --- | --- |
+| Provider accepted the dispatch | Mark queued, not running. |
+| Runner proves the step started | Mark running, not done. |
+| Builder returns the matching candidate revision | Mark build done; the Orchestrator dispatches independent verification. |
+| Confirmer returns a matching verdict with required check evidence | Record PASS, FAIL or BLOCKED. Only an independently verified PASS checks off verification. |
+| Final outcome is acknowledged by the intended owner | Close the handoff; retain the actual verdict and its evidence. |
+
+If a receipt is missing at the deadline, don't check the box or start a dependent step. The watchdog reports the last verified step, who owes the receipt, and what to investigate. A mismatched receipt is investigated but never advances a job; a duplicate doesn't dispatch again. Optional steps may be marked not needed with a reason, never silently checked off. For staging, demonstrate normal progression plus a missing, mismatched, and duplicate receipt without a false completion.
+
 **Current proof:** the private bridge can verify allowlisted existing GitHub checks and send a result. The isolated [app benchmark](https://github.com/shawnfra2013/Thread/issues/222) produced a candidate that failed source review; its independent browser test is still unverified. The bridge has not assigned that Builder job. [#190](https://github.com/shawnfra2013/Thread/issues/190) tracks the missing O → B → C round trip. First prove one exact handoff and duplicate rejection, then two independent jobs with one waiting. Live Samsung display of the same job and receipt is a separate gate.
 
 ## First coding module — exclusive source-task leases (issue #97)
