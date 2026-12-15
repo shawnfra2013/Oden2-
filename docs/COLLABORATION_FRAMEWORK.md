@@ -46,6 +46,8 @@ At acceptance, the Orchestrator records each required step in the existing job r
 
 If a receipt is missing at the deadline, don't check the box or start a dependent step. The watchdog reports the last verified step, who owes the receipt, and what to investigate. A mismatched receipt is investigated but never advances a job; a duplicate doesn't dispatch again. Optional steps may be marked not needed with a reason, never silently checked off. For staging, demonstrate normal progression plus a missing, mismatched, and duplicate receipt without a false completion.
 
+For an approved staging preflight, the Orchestrator enrolls the job and PR. The relay resolves the exact current commit from GitHub and records which run it is watching. Treat an enrollment receipt as **watch armed**, not **preflight passed**. Only a matching terminal receipt moves the checklist. A missing or late enrollment is a blocker to investigate, not an instruction to restart the job. When a new commit supersedes the old one, do not apply the old result to the new job revision.
+
 ### Introducing a tool
 
 Register each tool once with its purpose, authorized roles, readiness, and the event that calls for using it. The Orchestrator assigns the check, the Runner enforces the scope and records the tool result, and the Confirmer verifies that result when it is required for acceptance. The Builder sees only the tools and evidence its task needs. A missing or unavailable tool is not permission to substitute a paid call or widen access.
