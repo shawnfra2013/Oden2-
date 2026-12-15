@@ -83,12 +83,14 @@ export async function verifyGitHubRun(token, pin, {
     const preflightAck = pin.purpose === "preflight-receipt-ack";
     const ownerStageAck = pin.purpose === "staging-owner-preflight-ack";
     const ownerStageArm = pin.purpose === "staging-owner-preflight-arm";
-    const runtimeProof = pin.purpose === "staging-runtime-proof" || ownerStageAck || ownerStageArm;
+    const ownerPlan = pin.purpose === "staging-owner-plan";
+    const runtimeProof = pin.purpose === "staging-runtime-proof" || ownerStageAck || ownerStageArm || ownerPlan;
     if (runtimeProof && (pin.stageProof === true || pin.orchestration !== undefined
         || pin.repository !== "shawnfra2013/Thread-Private-Bridge" || pin.repositoryId !== "1464749309"
         || pin.ownerId !== "78291932" || pin.actorId !== "78291932"
         || pin.workflow !== ".github/workflows/threader-staging-orchestration.yml"
         || !/^[a-f0-9]{32}$/.test(pin.jobId ?? "")
+        || (ownerPlan && !/^[a-f0-9]{64}$/.test(pin.planDigest ?? ""))
         || (ownerStageAck && (typeof pin.receiptId !== "string" || !id.test(pin.receiptId)))
         || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(pin.version ?? ""))) return denied();
     if (preflightAck && (pin.stageProof === true || pin.orchestration !== undefined
@@ -132,7 +134,7 @@ export async function verifyGitHubRun(token, pin, {
       iss: issuer, aud: preflightAck
         ? "threader:staging:preflight-receipt-ack:" + pin.receiptId + ":" + pin.receiptRunId + ":" + pin.runId + ":" + pin.sourceRevision
         : runtimeProof
-        ? "threader:staging:" + (ownerStageAck ? "owner-preflight-ack" : ownerStageArm ? "owner-preflight-arm" : "runtime-proof") + ":" + pin.jobId + ":" + pin.runId + ":" + pin.sourceRevision + ":" + pin.version + (ownerStageAck ? ":" + pin.receiptId : "")
+        ? "threader:staging:" + (ownerStageAck ? "owner-preflight-ack" : ownerStageArm ? "owner-preflight-arm" : ownerPlan ? "owner-plan" : "runtime-proof") + ":" + pin.jobId + ":" + pin.runId + ":" + pin.sourceRevision + ":" + pin.version + (ownerStageAck ? ":" + pin.receiptId : ownerPlan ? ":" + pin.planDigest : "")
         : buildClaim || buildResult || confirm || release || enroll || stagingGrant
         ? "threader:staging:" + pin.purpose + ":" + pin.jobId + ":" + pin.runId + ":" + pin.sourceRevision
           + (buildResult || confirm ? ":" + pin.candidateHead : "")
