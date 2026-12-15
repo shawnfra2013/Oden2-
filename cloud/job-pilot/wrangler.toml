@@ -11,6 +11,7 @@ THREAD_SNAPSHOT_INTAKE = "0"
 THREAD_REPORT_PILOT = "0"
 THREAD_NOTICE_PILOT = "0"
 THREAD_STAGING_PROMOTION_PROBE = "0"
+THREAD_STAGING_RUNTIME_OIDC = "0"
 # Dedicated upload-only staging branch; ordinary traffic does not change on upload.
 # Only the reviewed GitHub identity can acknowledge a receipt in this candidate.
 THREAD_STAGING_PREFLIGHT_ACK = "1"
