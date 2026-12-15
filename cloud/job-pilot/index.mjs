@@ -1,3 +1,4 @@
+import { consumeStagingBuildBatch } from "./staging-build-notices.mjs";
 import { DurableObject } from "cloudflare:workers";
 import { init, jobAction } from "./job.mjs";
 import { authorizeHeldBuilder, enrollWorkflowRevision, claimBuilder, initBuilderClaims, submitBuilderCandidate, receiveConfirmerVerdict, consumeConfirmerVerdict, releaseBuilder } from "./builder-claim.mjs";
@@ -6,7 +7,7 @@ import { armCodingWatch, initCodingWatch, inspectCodingWatch } from "./coding-wa
 import { handle } from "./route.mjs";
 import { runStagingRegression, stagingRegressionPath } from "./staging-regression.mjs";
 import { reportStatus, runReportAlarm, startReport } from "./report.mjs";
-import { handlePreflightMailbox, inspectPreflightMailboxAlarm, preflightMailboxPath, recordPreflightMailboxComment } from "./preflight-mailbox-ingress.mjs";
+import { githubClient, publishOnce, handlePreflightMailbox, inspectPreflightMailboxAlarm, preflightMailboxPath, recordPreflightMailboxComment } from "./preflight-mailbox-ingress.mjs";
 import { handleRuntimeIdentity, inspectOwnerPreflightAlarm, runtimeProofPath, verifyStagingRuntime } from "./staging-runtime-oidc.mjs";
 import { initSnapshots, snapshotAction } from "./snapshot.mjs";
 
@@ -79,6 +80,16 @@ export class ThreadJob extends DurableObject {
     return this.state.blockConcurrencyWhile(() => recordPreflightMailboxComment(this.storage, this.settings, id));
   }
 
+  publishStagingBuildNotice(id, marker) {
+    return this.state.blockConcurrencyWhile(async () => {
+      const prefix = "threader-cloudflare-staging-build:v1:" + id + ":";
+      if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id) || !marker.startsWith(prefix)
+        || !/^[a-f0-9]{40}:(success|failure|canceled):\d{4}-\d{2}-\d{2}T[0-9:.]+Z$/.test(marker.slice(prefix.length))) return false;
+      const github = githubClient(this.settings.THREAD_NOTICE_GITHUB_TOKEN, fetch);
+      return publishOnce(this.storage, github, marker);
+    });
+  }
+
   snapshot(action, id, value) {
     return snapshotAction(this.storage, action, id, value);
   }
@@ -111,6 +122,9 @@ export class ThreadJob extends DurableObject {
 }
 
 export default {
+  async queue(batch, env) {
+    return consumeStagingBuildBatch(batch, env.THREAD_JOBS);
+  },
   fetch(req, env) {
     if (new URL(req.url).pathname === runtimeProofPath) return handleRuntimeIdentity(req, env);
     if (new URL(req.url).pathname === preflightMailboxPath) return handlePreflightMailbox(req, env);

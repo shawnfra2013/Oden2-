@@ -17,3 +17,10 @@ A successful build is not an active deployment. The read-only build verifier mus
 The build event handler should call `checkpointNativeStagingUpload` through the existing staging-only read connection and reuse the private mailbox outbox. A receipt is keyed by the exact build, commit, version and outcome. Preserve an authenticated delivery acknowledgment from each intended reader, Thread’s Orchestrator and the observer. Do not copy build logs into the mailbox. Before the existing deadline, a missing acknowledgment remains a wait; at the deadline it is a failed handoff. The watchdog, independent of this send, owns deadline reporting. Nobody should manually publish a receipt on Thread’s behalf during a proof run.
 
 The module and offline checks are source-only. Wiring the provider event, read connection, outbox, acknowledgment adapter and watchdog is required before claiming that an uploaded version can be promoted automatically.
+
+## Build-notice handoff
+
+- The native Cloudflare terminal event carries the exact staging commit and build ID. The queue consumer posts one sanitized outcome to the existing private mailbox. It makes no deployment and never treats a successful build as a live version.
+- The Orchestrator waits for the expected build ID and commit, then separately verifies the uploaded version, activation approval, and the runtime checkpoint before registration. A notification is not authorization or an acknowledgment.
+- A watcher must be subscribed to the private mailbox before the build. The evidence for notification delivery is the matching actual wake, not a queue acknowledgment, GitHub comment, or manual lookup. When the expected notice is absent, keep promotion blocked under its existing gate and report the missing evidence.
+- Queue duplicates reconcile against one saved mailbox comment. An uncertain write is not repeated. Do not recreate or broaden the mailbox credential; this staging consumer uses the existing Worker-only binding, which the public repository cannot access.
