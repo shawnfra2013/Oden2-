@@ -1,3 +1,4 @@
+import { approveOwnerPlan, configuredOwnerPlan, handleOwnerPlan, ownerPlanPath } from "./owner-staging-plan.mjs";
 import { consumeStagingBuildBatch } from "./staging-build-notices.mjs";
 import { DurableObject } from "cloudflare:workers";
 import { init, jobAction } from "./job.mjs";
@@ -24,13 +25,26 @@ export class ThreadJob extends DurableObject {
     this.releaseWait = releaseWaiter();
   }
 
-  enrollWorkflowRevision(id, workflowSha, enrollmentRun, token) {
-    return enrollWorkflowRevision(this.storage, this.settings, id, workflowSha, enrollmentRun, token);
+  async enrollWorkflowRevision(id, workflowSha, enrollmentRun, token) {
+    const env = await configuredOwnerPlan(this.storage, this.settings, enrollmentRun, workflowSha);
+    return enrollWorkflowRevision(this.storage, env, id, workflowSha, enrollmentRun, token);
+  }
+
+  async ownerPlanHasPreflight(p) {
+    const ack = await this.storage.get("owner-preflight:acknowledged");
+    return ack?.exact === [p.job, p.base, p.run, "1", p.version, p.workflow].join(":");
+  }
+
+  async acceptOwnerPlan(p, token) {
+    return this.state.blockConcurrencyWhile(() => approveOwnerPlan(this.storage, this.settings, p, token, {
+      hasAck: x => this.settings.THREAD_JOBS.getByName("staging-runtime-proof:" + x.run).ownerPlanHasPreflight(x),
+    }));
   }
 
   async releaseBuilder(id, token, proposedRun, releaseRun) {
     return this.state.blockConcurrencyWhile(async () => {
-      const receipt = await releaseBuilder(this.storage, this.settings, id, token, { proposedRun, releaseRun });
+      const env = await configuredOwnerPlan(this.storage, this.settings);
+      const receipt = await releaseBuilder(this.storage, env, id, token, { proposedRun, releaseRun });
       if (!receipt) return null;
       if (this.settings.THREAD_BUILDER_WATCHDOG === "1" && !await armCodingWatch(
         this.storage, receipt, (deadline) => this.storage.setAlarm(deadline))) return null;
@@ -40,12 +54,13 @@ export class ThreadJob extends DurableObject {
   }
 
   async claimBuilder(id, token, proposedRun) {
-    const pending = await claimBuilder(this.storage, this.settings, id, token, { proposedRun });
+    const env = await configuredOwnerPlan(this.storage, this.settings, proposedRun);
+    const pending = await claimBuilder(this.storage, env, id, token, { proposedRun });
     if (pending?.phase !== "release_pending") return pending;
-    const authorized = authorizeHeldBuilder(this.storage, this.settings, id, pending);
+    const authorized = authorizeHeldBuilder(this.storage, env, id, pending);
     if (authorized) {
       if (!await armCodingWatch(this.storage, authorized, (deadline) => this.storage.setAlarm(deadline))) return null;
-      return claimBuilder(this.storage, this.settings, id, token, { proposedRun });
+      return claimBuilder(this.storage, env, id, token, { proposedRun });
     }
     const signaled = await this.releaseWait.wait(pending.workflow_run_id, () => {
       const row = this.storage.sql.exec("SELECT id FROM builder_release WHERE id = ?", id).toArray()[0];
@@ -54,16 +69,17 @@ export class ThreadJob extends DurableObject {
         || (watch && JSON.parse(watch.payload).phase === "armed"));
     });
     // The signal isn't authority. Re-check the token and durable exact release.
-    return signaled ? claimBuilder(this.storage, this.settings, id, token, { proposedRun }) : pending;
+    return signaled ? claimBuilder(this.storage, env, id, token, { proposedRun }) : pending;
   }
 
-  submitBuilderCandidate(id, head, token) {
-    return submitBuilderCandidate(this.storage, this.settings, id, head, token);
+  async submitBuilderCandidate(id, head, token) {
+    const env = await configuredOwnerPlan(this.storage, this.settings);
+    return submitBuilderCandidate(this.storage, env, id, head, token);
   }
 
   receiveConfirmerVerdict(id, head, verdict, digest, token) {
-    return this.state.blockConcurrencyWhile(() => receiveConfirmerVerdict(
-      this.storage, this.settings, id, head, verdict, digest, token,
+    return this.state.blockConcurrencyWhile(async () => receiveConfirmerVerdict(
+      this.storage, await configuredOwnerPlan(this.storage, this.settings), id, head, verdict, digest, token,
       { arm: () => this.storage.setAlarm(Date.now()) },
     ));
   }
@@ -126,6 +142,7 @@ export default {
     return consumeStagingBuildBatch(batch, env.THREAD_JOBS);
   },
   fetch(req, env) {
+    if (new URL(req.url).pathname === ownerPlanPath) return handleOwnerPlan(req, env);
     if (new URL(req.url).pathname === runtimeProofPath) return handleRuntimeIdentity(req, env);
     if (new URL(req.url).pathname === preflightMailboxPath) return handlePreflightMailbox(req, env);
     if (new URL(req.url).pathname === stagingRegressionPath) return runStagingRegression(req, env);
